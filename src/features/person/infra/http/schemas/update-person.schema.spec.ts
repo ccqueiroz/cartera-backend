@@ -3,6 +3,8 @@ import {
   runValidate,
   ValidatorOptions,
 } from '@/packages/clients/class-validator';
+import { assertValid } from '@/shared/http/request-input';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
 const DROP_UNKNOWN: ValidatorOptions = {
   whitelist: true,
@@ -85,5 +87,19 @@ describe('UpdatePersonSchema', () => {
       DROP_UNKNOWN,
     );
     expect(errors.length).toBeGreaterThan(0);
+  });
+
+  // DROP_UNKNOWN, as person.controller.ts passes it to assertValid.
+  it('[DAT-07] assertValid rejects a birthDate outside the calendar with the invalid phrase only', async () => {
+    await expect(
+      assertValid(
+        UpdatePersonSchema,
+        { birthDate: '2027-02-31' },
+        DROP_UNKNOWN,
+      ),
+    ).rejects.toMatchObject({
+      code: ErrorCode.VALIDATION_FAILED,
+      params: { details: 'A data de nascimento é inválida.' },
+    });
   });
 });

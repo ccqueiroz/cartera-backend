@@ -1,5 +1,6 @@
 import {
   IsIn,
+  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -77,6 +78,14 @@ export class CreateTransferSchema {
   paymentMethodDescriptionEnum!: string;
 
   @IsOptional()
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE]({
+        attribute: 'A data da transferência',
+      }),
+    },
+  )
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'A data da transferência',
