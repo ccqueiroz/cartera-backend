@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, existsSync } from 'fs';
 import { resolve, join, basename, dirname } from 'path';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
 import { BalanceWarning } from '@/shared/kernel/value-objects/balance-warnings';
+import { checkDateCalendar } from '@/test/support/date-calendar-check';
 
 const srcDir = resolve(__dirname, '../..');
 const featuresDir = resolve(srcDir, 'features');
@@ -1168,5 +1169,42 @@ describe('query pattern', () => {
     expect(queriesOf('/api/receivable/unreceived-by-period')).toEqual(
       expect.arrayContaining(PERIOD_QUERIES),
     );
+  });
+});
+
+const SCHEMA_TEMPLATE = resolve(
+  srcDir,
+  '../.claude/skills/be-slice-blueprint/templates/schema.md',
+);
+const TS_BLOCK = /```ts\n([\s\S]*?)```/;
+const IMPORTS_IS_ISO8601 =
+  /import\s*\{[^}]*\bIsISO8601\b[^}]*\}\s*from\s*'class-validator'/;
+const CIVIL_DATE_FIELD = /@Matches\(CIVIL_DATE\b/g;
+const STRICT_CHECK_ABOVE_CIVIL_DATE =
+  /@IsISO8601\(\s*\{\s*strict:\s*true\s*\}[^@]*\)\s*@Matches\(CIVIL_DATE\b/g;
+const LOTE_0_DATE_FIELDS = 23;
+
+describe('date fields check the calendar', () => {
+  it('[C1] gives the date field of the schema template the strict calendar check', () => {
+    const block = readFileSync(SCHEMA_TEMPLATE, 'utf8').match(TS_BLOCK)?.[1];
+    expect(block).toMatch(IMPORTS_IS_ISO8601);
+
+    const dateFields = Array.from(String(block).matchAll(CIVIL_DATE_FIELD));
+    expect(dateFields.length).toBeGreaterThan(0);
+    expect(
+      Array.from(String(block).matchAll(STRICT_CHECK_ABOVE_CIVIL_DATE)),
+    ).toHaveLength(dateFields.length);
+  });
+
+  it('[C3] finds every schema date field with the strict calendar check', async () => {
+    await Promise.all(
+      walk(featuresDir)
+        .filter((file) => file.endsWith('.schema.ts'))
+        .map((file) => import(file)),
+    );
+    const { checked, missing } = checkDateCalendar();
+
+    expect(missing).toStrictEqual([]);
+    expect(checked.length).toBeGreaterThanOrEqual(LOTE_0_DATE_FIELDS);
   });
 });

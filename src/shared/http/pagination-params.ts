@@ -1,3 +1,4 @@
+import { isISO8601 } from '@/packages/clients/class-validator';
 import { numberOrUndefined } from '@/shared/http/request-input';
 import { ValidationError } from '@/shared/kernel/errors/domain.error';
 import { errorCatalog } from '@/shared/kernel/errors/error-catalog';
@@ -10,6 +11,9 @@ const DATE_RANGE = /^\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}$/;
 function invalid(details: string): ValidationError {
   return new ValidationError(ErrorCode.VALIDATION_FAILED, { details });
 }
+
+const isCalendarDate = (value: string): boolean =>
+  isISO8601(value, { strict: true });
 
 export function readPaginationParams(
   query: Record<string, unknown>,
@@ -71,11 +75,15 @@ export function readPaginationParams(
     }
     const field = String(search_by_date);
     const value = String(search_by_date_value);
-    if (DATE.test(value)) {
+    const initialDate = value.slice(0, 10);
+    const finalDate = value.slice(11);
+    if (DATE.test(value) && isCalendarDate(value)) {
       params.searchByDate = { field, exactlyDate: value };
-    } else if (DATE_RANGE.test(value)) {
-      const initialDate = value.slice(0, 10);
-      const finalDate = value.slice(11);
+    } else if (
+      DATE_RANGE.test(value) &&
+      isCalendarDate(initialDate) &&
+      isCalendarDate(finalDate)
+    ) {
       if (initialDate > finalDate) {
         throw invalid(
           errorCatalog[ErrorCode.PARAMETER_START_DATE_AFTER_END_DATE]({

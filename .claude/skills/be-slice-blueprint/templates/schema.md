@@ -4,6 +4,7 @@
 
 ```ts
 import {
+  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -57,6 +58,14 @@ export class CreateBudgetSchema {
   categoryDescriptionEnum!: string;
 
   @IsOptional()
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE]({
+        attribute: 'A data',
+      }),
+    },
+  )
   @Matches(CIVIL_DATE, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'A data',
@@ -66,4 +75,4 @@ export class CreateBudgetSchema {
 }
 ```
 
-Rules: enum fields use `@IsIn(Object.values(<Enum>))` from the feature's own enum (a foreign enum is copied as a closed list, like `payment-method-enums.ts`, to keep the boundary) · dates by the same regex, numbers never as strings · path params get their own tiny schema (`description-enum-param.schema.ts`) · no `@Transform` tricks: the controller reads `req.body` as is · unknown fields are rejected by default (`REJECT_UNKNOWN`); drop (`DROP_UNKNOWN`) only where the feature spec says so (person, payment-method edit).
+Rules: enum fields use `@IsIn(Object.values(<Enum>))` from the feature's own enum (a foreign enum is copied as a closed list, like `payment-method-enums.ts`, to keep the boundary) · dates take `@IsISO8601({ strict: true })`, which checks the calendar, and the same regex, which fixes the `YYYY-MM-DD` shape; numbers never as strings · path params get their own tiny schema (`description-enum-param.schema.ts`) · no `@Transform` tricks: the controller reads `req.body` as is · unknown fields are rejected by default (`REJECT_UNKNOWN`); drop (`DROP_UNKNOWN`) only where the feature spec says so (person, payment-method edit).

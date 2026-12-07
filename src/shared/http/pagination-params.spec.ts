@@ -202,3 +202,58 @@ describe('[BK2-48] readPaginationParams', () => {
     });
   });
 });
+
+const NOT_ON_CALENDAR = [
+  '2027-02-31',
+  '2026-13-01',
+  '2027-02-29',
+  '2027-02-31-2027-03-10',
+  '2027-03-01-2027-02-30',
+  '2027-2-1',
+];
+
+const NOT_A_DATE_OR_RANGE = {
+  code: ErrorCode.VALIDATION_FAILED,
+  params: {
+    details: errorCatalog[ErrorCode.PARAMETER_MUST_BE_DATE_OR_DATE_RANGE]({
+      attribute: 'search_by_date_value',
+    }),
+  },
+};
+
+const readSearchByDate = (value: string): unknown => {
+  try {
+    return readPaginationParams(
+      { search_by_date: 'dueDate', search_by_date_value: value },
+      billListFields,
+    );
+  } catch (error) {
+    return error;
+  }
+};
+
+describe('readPaginationParams calendar check', () => {
+  it('[C4] rejects a search_by_date_value that is not on the calendar', () => {
+    const rejected = NOT_ON_CALENDAR.map(readSearchByDate);
+    expect(rejected).toEqual(
+      NOT_ON_CALENDAR.map(() => expect.any(ValidationError)),
+    );
+    expect(rejected).toMatchObject(
+      NOT_ON_CALENDAR.map(() => NOT_A_DATE_OR_RANGE),
+    );
+
+    expect(
+      ['2028-02-29', '2028-02-29-2028-03-01', ''].map(readSearchByDate),
+    ).toEqual([
+      { searchByDate: { field: 'dueDate', exactlyDate: '2028-02-29' } },
+      {
+        searchByDate: {
+          field: 'dueDate',
+          initialDate: '2028-02-29',
+          finalDate: '2028-03-01',
+        },
+      },
+      {},
+    ]);
+  });
+});
