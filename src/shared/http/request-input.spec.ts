@@ -1,6 +1,13 @@
 import type { Request } from 'express';
 import { IsString } from 'class-validator';
 import {
+  ArrayMaxSize,
+  IsNumber,
+  IsOptional,
+  Type,
+  ValidateNested,
+} from '@/packages/clients/class-validator';
+import {
   assertValid,
   booleanOrUndefined,
   DROP_UNKNOWN,
@@ -21,6 +28,29 @@ class SampleSchema {
     }),
   })
   name!: string;
+}
+
+class SampleItemSchema {
+  @IsString({ message: 'O nome deve ser um texto.' })
+  name!: string;
+
+  @IsNumber({}, { message: 'O valor deve ser um número.' })
+  value!: number;
+}
+
+class SampleParentSchema {
+  @IsString({ message: 'O nome deve ser um texto.' })
+  name!: string;
+
+  @IsOptional()
+  @ArrayMaxSize(1, { message: 'Os itens passam de 1.' })
+  @ValidateNested({ each: true })
+  @Type(() => SampleItemSchema)
+  items?: SampleItemSchema[];
+
+  @ValidateNested()
+  @Type(() => SampleItemSchema)
+  child?: SampleItemSchema;
 }
 
 describe('[BK2-15] request-input helpers', () => {
@@ -79,5 +109,46 @@ describe('[BK2-15] request-input helpers', () => {
     await expect(
       assertValid(SampleSchema, { name: 'ok', extra: true }, DROP_UNKNOWN),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('assertValid with nested errors', () => {
+  it.each<[string, unknown, string]>([
+    [
+      '[DAT-01] joins two wrong fields of the same list item with a semicolon',
+      { name: 'ok', items: [{ name: 1, value: 'x' }] },
+      'O nome deve ser um texto.; O valor deve ser um número.',
+    ],
+    [
+      '[DAT-01] carries the wrong field of a nested object',
+      { name: 'ok', child: { name: 'a', value: 'x' } },
+      'O valor deve ser um número.',
+    ],
+    [
+      '[DAT-01] puts the root error before the item error',
+      { name: 1, items: [{ name: 'a', value: 'x' }] },
+      'O nome deve ser um texto.; O valor deve ser um número.',
+    ],
+    [
+      '[DAT-01] names an unknown field of a list item by its path from the root',
+      { name: 'ok', items: [{ name: 'a', value: 1, foo: true }] },
+      'property items.0.foo should not exist',
+    ],
+    [
+      '[DAT-01] puts the own messages of an error before those of its children',
+      {
+        name: 'ok',
+        items: [
+          { name: 'a', value: 1 },
+          { name: 'b', value: 'x' },
+        ],
+      },
+      'Os itens passam de 1.; O valor deve ser um número.',
+    ],
+  ])('%s', async (_title, input, details) => {
+    await expect(assertValid(SampleParentSchema, input)).rejects.toMatchObject({
+      code: ErrorCode.VALIDATION_FAILED,
+      params: { details },
+    });
   });
 });
