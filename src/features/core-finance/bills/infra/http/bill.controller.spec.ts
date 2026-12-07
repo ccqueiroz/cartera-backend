@@ -135,3 +135,27 @@ it('[PDR-09] BillController listAll reads the filters by their snake_case query 
     }),
   );
 });
+
+it('[DAT-06] BillController settle rejects a paymentDate outside the calendar before the use case', async () => {
+  const execute = jest.fn();
+  const result = BillController.create({ settle: { execute } } as any).settle(
+    {
+      body: {
+        walletId: 'wallet-1',
+        paidAmount: 120.5,
+        paymentDate: '2026-13-01',
+        paymentMethodDescriptionEnum: 'PIX',
+      },
+      params: { bill_id: 'bill-1' },
+      user_auth: { userId: 'user-1' },
+    } as unknown as Request,
+    makeResponse(),
+  );
+
+  await expect(result).rejects.toThrow(ValidationError);
+  await expect(result).rejects.toMatchObject({
+    code: ErrorCode.VALIDATION_FAILED,
+    params: { details: 'A data de pagamento é inválida.' },
+  });
+  expect(execute).not.toHaveBeenCalled();
+});
