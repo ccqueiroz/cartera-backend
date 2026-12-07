@@ -1,6 +1,7 @@
 import { CreateInstallmentReceivableSchema } from './create-installment-receivable.schema';
 import { assertValid } from '@/shared/http/request-input';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
+import openapi from '@/shared/http/swagger/openapi.json';
 
 // title, dotted path in the body, rejected values, details, accepted values
 type Row = [string, string, unknown[], string, unknown[]?];
@@ -135,5 +136,27 @@ describe('CreateInstallmentReceivableSchema', () => {
     for (const value of accepted) {
       await expect(run(path, value)).resolves.toBeUndefined();
     }
+  });
+});
+
+it('[DAT-09] describes the installment and the entry of POST receivable/installment in openapi.json', () => {
+  const { properties } =
+    openapi.paths['/api/receivable/installment'].post.requestBody.content[
+      'application/json'
+    ].schema;
+  expect(properties.installments.items).toStrictEqual({
+    type: 'object',
+    required: ['amount', 'dueDate'],
+    properties: { amount: { type: 'number' }, dueDate: { type: 'string' } },
+  });
+  expect(properties.entry).toStrictEqual({
+    type: 'object',
+    required: ['amount', 'paymentDate', 'paymentMethodDescriptionEnum'],
+    properties: {
+      amount: { type: 'number' },
+      paymentDate: { type: 'string' },
+      paymentMethodDescriptionEnum: { type: 'string' },
+      walletId: { type: 'string' },
+    },
   });
 });

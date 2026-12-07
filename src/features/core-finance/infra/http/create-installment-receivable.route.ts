@@ -24,8 +24,8 @@ import { ReceivableController } from '@/features/core-finance/receivables/infra/
  *               isFixedCost: { type: boolean }
  *               period: { type: string }
  *               frequency: { type: number }
- *               installments: { type: array, items: { type: object } }
- *               entry: { type: object }
+ *               installments: { type: array, items: { type: object, required: [amount, dueDate], properties: { amount: { type: number }, dueDate: { type: string } } } }
+ *               entry: { type: object, required: [amount, paymentDate, paymentMethodDescriptionEnum], properties: { amount: { type: number }, paymentDate: { type: string }, paymentMethodDescriptionEnum: { type: string }, walletId: { type: string } } }
  *     responses:
  *       201: { $ref: '#/components/responses/CreateTransactionResultResponse' }
  *       400: { $ref: '#/components/responses/TransactionInstallmentBadRequest' }
