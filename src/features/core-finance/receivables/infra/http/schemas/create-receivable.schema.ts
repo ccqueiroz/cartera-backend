@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsIn,
+  IsISO8601,
   IsNumber,
   IsOptional,
   IsString,
@@ -31,6 +32,14 @@ export class CreateReceivableSchema {
   )
   amount!: number;
 
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_MASCULINE]({
+        attribute: 'O vencimento',
+      }),
+    },
+  )
   @Matches(DATE, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'O vencimento',
@@ -80,6 +89,14 @@ export class CreateReceivableSchema {
   paymentMethodDescriptionEnum?: string;
 
   @IsOptional()
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE]({
+        attribute: 'A data de recebimento',
+      }),
+    },
+  )
   @Matches(DATE, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'A data de recebimento',

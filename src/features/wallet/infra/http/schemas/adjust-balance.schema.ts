@@ -1,5 +1,6 @@
 import {
   IsEnum,
+  IsISO8601,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -33,6 +34,14 @@ export class AdjustBalanceSchema {
   amount!: number;
 
   @IsOptional()
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE]({
+        attribute: 'A data',
+      }),
+    },
+  )
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'A data',

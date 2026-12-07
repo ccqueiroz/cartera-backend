@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsIn,
+  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -24,6 +25,14 @@ export class GlobalSettleBillSchema {
   })
   walletId!: string;
 
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE]({
+        attribute: 'A data de pagamento',
+      }),
+    },
+  )
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'A data de pagamento',

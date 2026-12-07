@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Matches } from 'class-validator';
+import { IsISO8601, IsOptional, IsString, Matches } from 'class-validator';
 import { ListParamsSchema } from '@/features/core-finance/infra/http/list-params.schema';
 import { errorCatalog } from '@/shared/kernel/errors/error-catalog';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
@@ -7,6 +7,14 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Borda mínima de UC-B11: só a janela de datas + paginação opcional. */
 export class ListUnpaidByPeriodSchema extends ListParamsSchema {
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE]({
+        attribute: 'start_date',
+      }),
+    },
+  )
   @Matches(DATE, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'start_date',
@@ -14,6 +22,14 @@ export class ListUnpaidByPeriodSchema extends ListParamsSchema {
   })
   start_date!: string;
 
+  @IsISO8601(
+    { strict: true },
+    {
+      message: errorCatalog[ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE]({
+        attribute: 'end_date',
+      }),
+    },
+  )
   @Matches(DATE, {
     message: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
       attribute: 'end_date',

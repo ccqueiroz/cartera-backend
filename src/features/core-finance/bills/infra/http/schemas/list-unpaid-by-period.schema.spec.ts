@@ -3,9 +3,17 @@ import { assertValid } from '@/shared/http/request-input';
 import { errorCatalog } from '@/shared/kernel/errors/error-catalog';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
-const FIELDS: [string, ErrorCode][] = [
-  ['start_date', ErrorCode.ATTRIBUTE_MUST_BE_DATE],
-  ['end_date', ErrorCode.ATTRIBUTE_MUST_BE_DATE],
+const FIELDS: [string, ...ErrorCode[]][] = [
+  [
+    'start_date',
+    ErrorCode.ATTRIBUTE_MUST_BE_DATE,
+    ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE,
+  ],
+  [
+    'end_date',
+    ErrorCode.ATTRIBUTE_MUST_BE_DATE,
+    ErrorCode.ATTRIBUTE_IS_INVALID_FEMININE,
+  ],
   ['page', ErrorCode.ATTRIBUTE_MUST_BE_NUMERIC_TEXT],
   ['size', ErrorCode.ATTRIBUTE_MUST_BE_NUMERIC_TEXT],
   ['ordering', ErrorCode.ATTRIBUTE_MUST_BE_TEXT],
@@ -17,7 +25,7 @@ const FIELDS: [string, ErrorCode][] = [
 ];
 
 describe('[BK2-58] ListUnpaidByPeriodSchema', () => {
-  it('takes every field message from the error catalog', async () => {
+  it('[DAT-05] takes every field message from the error catalog', async () => {
     const input = Object.fromEntries(
       FIELDS.map(([attribute]) => [attribute, 1]),
     );
@@ -27,8 +35,8 @@ describe('[BK2-58] ListUnpaidByPeriodSchema', () => {
     ).rejects.toMatchObject({
       code: ErrorCode.VALIDATION_FAILED,
       params: {
-        details: FIELDS.map(([attribute, code]) =>
-          errorCatalog[code]({ attribute }),
+        details: FIELDS.map(([attribute, ...codes]) =>
+          codes.map((code) => errorCatalog[code]({ attribute })).join(', '),
         ).join('; '),
       },
     });

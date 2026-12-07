@@ -3377,9 +3377,29 @@
                     "type": "string"
                   },
                   "dueDate": {
+                    "description": "A data da compra (YYYY-MM-DD). O vencimento de cada parcela vai em installments[].dueDate.",
                     "type": "string"
                   },
                   "entry": {
+                    "properties": {
+                      "amount": {
+                        "type": "number"
+                      },
+                      "paymentDate": {
+                        "type": "string"
+                      },
+                      "paymentMethodDescriptionEnum": {
+                        "type": "string"
+                      },
+                      "walletId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "paymentDate",
+                      "paymentMethodDescriptionEnum"
+                    ],
                     "type": "object"
                   },
                   "frequency": {
@@ -3387,6 +3407,18 @@
                   },
                   "installments": {
                     "items": {
+                      "properties": {
+                        "amount": {
+                          "type": "number"
+                        },
+                        "dueDate": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amount",
+                        "dueDate"
+                      ],
                       "type": "object"
                     },
                     "type": "array"
@@ -5029,9 +5061,29 @@
                     "type": "string"
                   },
                   "dueDate": {
+                    "description": "A data da compra (YYYY-MM-DD). O vencimento de cada parcela vai em installments[].dueDate.",
                     "type": "string"
                   },
                   "entry": {
+                    "properties": {
+                      "amount": {
+                        "type": "number"
+                      },
+                      "paymentDate": {
+                        "type": "string"
+                      },
+                      "paymentMethodDescriptionEnum": {
+                        "type": "string"
+                      },
+                      "walletId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "paymentDate",
+                      "paymentMethodDescriptionEnum"
+                    ],
                     "type": "object"
                   },
                   "frequency": {
@@ -5039,6 +5091,18 @@
                   },
                   "installments": {
                     "items": {
+                      "properties": {
+                        "amount": {
+                          "type": "number"
+                        },
+                        "dueDate": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amount",
+                        "dueDate"
+                      ],
                       "type": "object"
                     },
                     "type": "array"
