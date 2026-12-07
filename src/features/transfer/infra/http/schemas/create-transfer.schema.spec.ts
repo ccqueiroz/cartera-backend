@@ -1,5 +1,7 @@
 import { runValidate } from '@/packages/clients/class-validator';
 import { CreateTransferSchema } from './create-transfer.schema';
+import { assertValid } from '@/shared/http/request-input';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
 const options = { whitelist: true, forbidNonWhitelisted: true };
 
@@ -71,5 +73,14 @@ describe('CreateTransferSchema', () => {
       options,
     );
     expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it('[DAT-07] assertValid rejects a transferDate outside the calendar with the invalid phrase only', async () => {
+    await expect(
+      assertValid(CreateTransferSchema, valid({ transferDate: '2027-02-31' })),
+    ).rejects.toMatchObject({
+      code: ErrorCode.VALIDATION_FAILED,
+      params: { details: 'A data da transferência é inválida.' },
+    });
   });
 });
