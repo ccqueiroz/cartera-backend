@@ -19,7 +19,7 @@ import { BillController } from '@/features/core-finance/bills/infra/http/bill.co
  *             properties:
  *               personId: { type: string }
  *               amount: { type: number }
- *               dueDate: { type: string }
+ *               dueDate: { type: string, description: "A data da compra (YYYY-MM-DD). O vencimento de cada parcela vai em installments[].dueDate." }
  *               categoryDescriptionEnum: { type: string }
  *               isFixedCost: { type: boolean }
  *               period: { type: string }

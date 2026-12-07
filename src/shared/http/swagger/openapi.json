@@ -3377,6 +3377,7 @@
                     "type": "string"
                   },
                   "dueDate": {
+                    "description": "A data da compra (YYYY-MM-DD). O vencimento de cada parcela vai em installments[].dueDate.",
                     "type": "string"
                   },
                   "entry": {
@@ -5029,6 +5030,7 @@
                     "type": "string"
                   },
                   "dueDate": {
+                    "description": "A data da compra (YYYY-MM-DD). O vencimento de cada parcela vai em installments[].dueDate.",
                     "type": "string"
                   },
                   "entry": {
