@@ -322,6 +322,22 @@ export class Transaction {
     this.recomputeStatus(today);
   }
 
+  /**
+   * Recusa da quitação global inteira quando um dos nós pedidos já está pago:
+   * o erro leva o vencimento de cada nó pago em `dueDates` (YYYY-MM-DD, por vírgula).
+   */
+  public static assertNonePaid(nodes: Transaction[]): void {
+    const dueDates = nodes
+      .filter((node) => node.props.paid)
+      .map((node) => node.props.dueDate)
+      .sort();
+    if (dueDates.length === 0) return;
+    throw new BusinessRuleViolationError(
+      ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID,
+      { dueDates: dueDates.join(',') },
+    );
+  }
+
   public settle(input: SettleInput): void {
     if (this.props.hasChildren)
       throw new BusinessRuleViolationError(
@@ -351,12 +367,6 @@ export class Transaction {
       throw new BusinessRuleViolationError(
         ErrorCode.TRANSACTION_REVERSE_ON_INTERNAL,
       );
-    if (this.props.firstInstallment)
-      throw new BusinessRuleViolationError(ErrorCode.TRANSACTION_REVERSE_ENTRY);
-    if (this.props.reversed)
-      throw new BusinessRuleViolationError(
-        ErrorCode.TRANSACTION_ALREADY_REVERSED,
-      );
     if (!this.props.paid)
       throw new BusinessRuleViolationError(
         ErrorCode.TRANSACTION_REVERSE_NOT_PAID,
@@ -384,7 +394,18 @@ export class Transaction {
 
   /** Edição direta de um nó. `currentAmount` nunca é editável (é rollup). */
   public edit(input: EditInput): void {
-    if (input.amount !== undefined) this.props.amount = input.amount;
+    if (input.amount !== undefined) {
+      this.props.amount = input.amount;
+      // O nó com filhas recebe o `currentAmount` da soma das filhas.
+      if (!this.props.hasChildren) {
+        this.props.currentAmount = input.amount;
+        if (this.props.paid)
+          this.props.paymentVariance = Transaction.signedVariance(
+            this.props.paidAmount,
+            input.amount,
+          );
+      }
+    }
     if (input.dueDate !== undefined) {
       this.props.dueDate = input.dueDate;
       const ref = Transaction.refOf(input.dueDate);
@@ -507,6 +528,10 @@ export class Transaction {
 
   public get hasChildren(): boolean {
     return this.props.hasChildren;
+  }
+
+  public get type(): TransactionType {
+    return this.props.type;
   }
 
   public get firstInstallment(): boolean {

@@ -71,6 +71,16 @@ export interface TransactionTreeRepository {
     today?: Date,
   ): Promise<Transaction>;
 
+  /**
+   * Muda o alvo e as filhas imediatas dele numa transação só: as filhas vivas são
+   * relidas dentro dela, `mutate` devolve as que mudou, e a escrita sai no fim.
+   */
+  mutateManyAndRollup(
+    targetId: string,
+    mutate: (target: Transaction, children: Transaction[]) => Transaction[],
+    today?: Date,
+  ): Promise<Transaction>;
+
   settleLeavesAndRollup(
     settlements: LeafSettlement[],
     today?: Date,

@@ -169,4 +169,29 @@ describe('errorCatalog', () => {
       );
     },
   );
+
+  it('[C4] the reversal of the entry and the second reversal have no error code', () => {
+    expect(codes).not.toContain('TRANSACTION_REVERSE_ENTRY');
+    expect(codes).not.toContain('TRANSACTION_ALREADY_REVERSED');
+  });
+
+  it('[C7] TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID names the due date of the one paid installment as day/month/year', () => {
+    expect(
+      errorCatalog[ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID]({
+        dueDates: '2027-02-10',
+      }),
+    ).toBe(
+      'A parcela com vencimento em 10/02/2027 consta como paga. Revise o pagamento!',
+    );
+  });
+
+  it('[C7] TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID lists the due dates of the paid installments in ascending order, by comma and the last by "e"', () => {
+    expect(
+      errorCatalog[ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID]({
+        dueDates: '2027-04-10,2027-02-10,2027-03-10',
+      }),
+    ).toBe(
+      'As parcelas com vencimento em 10/02/2027, 10/03/2027 e 10/04/2027 constam como pagas. Revise o pagamento!',
+    );
+  });
 });

@@ -68,5 +68,5 @@ export class GlobalSettleReceivableSchema {
       }),
     },
   )
-  valorPago?: number;
+  paidAmount?: number;
 }

@@ -30,6 +30,8 @@ import { ListReceivablesUseCase } from '@/features/core-finance/receivables/appl
 import { GetReceivableByIdUseCase } from '@/features/core-finance/receivables/application/get-receivable-by-id.usecase';
 import { EditReceivableUseCase } from '@/features/core-finance/receivables/application/edit-receivable.usecase';
 import { SoftDeleteReceivableUseCase } from '@/features/core-finance/receivables/application/soft-delete-receivable.usecase';
+import { GlobalSettleReceivableSchema } from '@/features/core-finance/receivables/infra/http/schemas/global-settle-receivable.schema';
+import { runValidate } from '@/packages/clients/class-validator';
 
 const userId = 'user-1';
 /** The movement `createdAt` as the `updatedAt` of the credit. */
@@ -923,5 +925,30 @@ describe('thin read/mutation use-cases', () => {
     await expect(
       SoftDeleteReceivableUseCase.create(engine).execute(leafId, userId),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('GlobalSettleReceivableSchema', () => {
+  it('[C10] takes paidAmount and refuses valorPago as an unknown field', async () => {
+    const body = {
+      walletId: 'w1',
+      paymentDate: '2026-06-05',
+      paymentMethodDescriptionEnum: 'PIX',
+    };
+    const rejectUnknown = { whitelist: true, forbidNonWhitelisted: true };
+
+    const refused = await runValidate(
+      GlobalSettleReceivableSchema,
+      { ...body, valorPago: 270 },
+      rejectUnknown,
+    );
+    const accepted = await runValidate(
+      GlobalSettleReceivableSchema,
+      { ...body, paidAmount: 270 },
+      rejectUnknown,
+    );
+
+    expect(refused.map((error) => error.property)).toEqual(['valorPago']);
+    expect(accepted).toEqual([]);
   });
 });

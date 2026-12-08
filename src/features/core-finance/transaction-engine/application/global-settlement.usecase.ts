@@ -22,7 +22,7 @@ export interface GlobalSettlementInput {
   /** Alvos da quitação (parcial). Ausente → todas as folhas abertas da subárvore. */
   selection?: string[];
   /** Total reportado. Ausente → quitação em cheio: cada folha pelo próprio `amount`. */
-  valorPago?: number;
+  paidAmount?: number;
 }
 
 export interface SettledLeafAmount {
@@ -38,15 +38,16 @@ export interface GlobalSettlementResult {
 
 /**
  * Quitação global: o punho é o nó interno, o dinheiro cai nas folhas. Com
- * `valorPago` reportado, o rateio é top-down recursivo por nó (peso = `amount`,
+ * `paidAmount` reportado, o rateio é top-down recursivo por nó (peso = `amount`,
  * Hamilton em cada nó de distribuição — T1.2.2), respeitando a granularidade da
  * seleção: selecionar folhas distribui entre elas; selecionar um nó interno
- * recursa sobre suas filhas abertas. Sem `valorPago`, quitação em cheio — cada
+ * recursa sobre suas filhas abertas. Sem `paidAmount`, quitação em cheio — cada
  * folha pelo próprio `amount` (variância 0), sem rateio. Folhas pagas ficam
  * intocadas (já contam no `currentAmount`). A aproximação permitida (T1.2.3) é só
  * no eixo desconto (proporcional vs valor-presente bancário), nunca no total nem
- * no conjunto reportado (verdade-dura T1.2.1). Ids inválidos/pagos na seleção são
- * descartados.
+ * no conjunto reportado (verdade-dura T1.2.1). Na seleção, id apagado ou fora do
+ * parcelamento recusa com 404 e id já pago recusa com a data de vencimento; nada
+ * é gravado.
  */
 export class GlobalSettlementUseCase {
   private constructor(
@@ -115,9 +116,9 @@ export class GlobalSettlementUseCase {
     if (targets.length === 0) return [];
 
     const paidAmountByLeaf =
-      input.valorPago === undefined
+      input.paidAmount === undefined
         ? this.payInFull(targets, openChildrenOf)
-        : distributeSettlement(input.valorPago, targets, openChildrenOf);
+        : distributeSettlement(input.paidAmount, targets, openChildrenOf);
 
     const updatedAt = this.now();
     return [...paidAmountByLeaf].map(([leafId, share]) => ({
@@ -149,18 +150,18 @@ export class GlobalSettlementUseCase {
       return false;
     };
 
+    const selected = [...selectedIds].map((id) => {
+      const node = byId.get(id);
+      if (!node) throw new TransactionNotFoundError();
+      return node;
+    });
+    Transaction.assertNonePaid(selected);
+
     // Mantém só o topo de cada ramo selecionado: um descendente cujo ancestral
     // também foi selecionado já é coberto pela recursão do ancestral. Sem o guard,
     // ele entraria no rateio duas vezes e Σ folhas ≠ X.
-    return [...selectedIds]
-      .map((id) => byId.get(id))
-      .filter(
-        (node): node is Transaction =>
-          node !== undefined &&
-          !node.paid &&
-          !node.isDeleted &&
-          !hasSelectedAncestor(node),
-      )
+    return selected
+      .filter((node) => !hasSelectedAncestor(node))
       .map(toSettlementNode);
   }
 

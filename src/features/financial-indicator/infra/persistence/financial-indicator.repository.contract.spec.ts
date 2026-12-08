@@ -22,7 +22,7 @@ function indicator(
     name: 'Selic',
     descriptionEnum: 'SELIC',
     period: 'anual',
-    aliquota: 0.15,
+    periodicRate: 0.15,
     fixedRate: 0,
     refPeriodMonth: null,
     refPeriodYear: 2026,

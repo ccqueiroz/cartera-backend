@@ -10,7 +10,7 @@ function activeIof() {
     name: 'IOF Crédito (PF)',
     descriptionEnum: FinancialIndicatorDescriptionEnum.IOF_CREDIT_PF,
     period: FinancialIndicatorPeriodEnum.DAILY,
-    aliquota: 0.000082,
+    periodicRate: 0.000082,
     fixedRate: 0.0038,
     refPeriodMonth: FinancialIndicatorRefMonthEnum.JUN,
     refPeriodYear: 2026,
@@ -30,9 +30,9 @@ describe('FindActiveFinancialIndicatorUseCase', () => {
       descriptionEnum: FinancialIndicatorDescriptionEnum.IOF_CREDIT_PF,
     });
 
-    expect(result?.aliquota).toBe(0.000082);
+    expect(result?.periodicRate).toBe(0.000082);
     expect(result?.fixedRate).toBe(0.0038);
-    expect(result?.aliquotaTotal).toBe(0.003882);
+    expect(result?.totalRate).toBe(0.003882);
   });
 
   it('returns null when there is no active one', async () => {

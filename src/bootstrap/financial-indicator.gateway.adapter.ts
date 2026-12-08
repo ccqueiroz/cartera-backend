@@ -28,6 +28,6 @@ export class FinancialIndicatorGatewayAdapter
     const indicator = await this.indicatorInternal.findActive.execute({
       descriptionEnum: FinancialIndicatorDescriptionEnum.IOF_CREDIT_PF,
     });
-    return indicator?.aliquotaTotal ?? DEFAULT_OVERDRAFT_IOF_DAILY_RATE;
+    return indicator?.totalRate ?? DEFAULT_OVERDRAFT_IOF_DAILY_RATE;
   }
 }

@@ -21,6 +21,11 @@ import { ListBillsUseCase } from '@/features/core-finance/bills/application/list
 import { GetBillByIdUseCase } from '@/features/core-finance/bills/application/get-bill-by-id.usecase';
 import { EditBillUseCase } from '@/features/core-finance/bills/application/edit-bill.usecase';
 import { SoftDeleteBillUseCase } from '@/features/core-finance/bills/application/soft-delete-bill.usecase';
+import { Transaction } from '@/features/core-finance/transaction-engine/domain/transaction.entity';
+import { GlobalSettleBillSchema } from '@/features/core-finance/bills/infra/http/schemas/global-settle-bill.schema';
+import { Money } from '@/shared/kernel/value-objects/money.vo';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
+import { runValidate } from '@/packages/clients/class-validator';
 
 const userId = 'user-1';
 /** The payment date as `occurredAt` and the movement `createdAt` as `updatedAt`. */
@@ -833,5 +838,262 @@ describe('thin read/mutation use-cases', () => {
     await expect(
       SoftDeleteBillUseCase.create(engine).execute(leafId, userId),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('bill entries by id with the id of a receivable', () => {
+  const ON_ROUTE = '2026-06-05T00:00:00.000Z';
+
+  function receivable(id: string, paid: boolean): Transaction {
+    return Transaction.create({
+      id,
+      parentId: null,
+      rootId: id,
+      userId,
+      personId: userId,
+      type: TransactionTypeEnum.RECEIVABLES,
+      amount: Money.create(30),
+      dueDate: '2026-06-10',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      ...(paid
+        ? {
+            paymentDate: '2026-06-05',
+            paidAmount: Money.create(30),
+            paymentMethodDescriptionEnum: 'PIX',
+          }
+        : {}),
+    });
+  }
+
+  async function billRouteWithReceivables() {
+    const repository = new InMemoryTransactionTreeRepository(
+      TransactionTypeEnum.BILLS,
+    );
+    const engine = makeTransactionEngine({
+      db: {} as never,
+      repository,
+      type: TransactionTypeEnum.BILLS,
+      categoryGateway,
+      paymentMethodGateway,
+      now: () => '2026-06-01T00:00:00.000Z',
+    });
+    await repository.saveMany([
+      receivable('open', false),
+      receivable('received', true),
+    ]);
+    const wallet = new FakeWalletGateway('w1', 100);
+    wallet.movements.push({
+      id: 'mov-1',
+      userId,
+      walletId: 'w1',
+      direction: 'CREDIT',
+      amount: 30,
+      refType: 'SETTLEMENT',
+      refId: 'received',
+      occurredAt: '2026-06-05',
+      createdAt: ON_ROUTE,
+    });
+    const leaves = async () =>
+      structuredClone(
+        (await repository.listLeaves({ userId })).map((leaf) =>
+          leaf.toPersistence(),
+        ),
+      );
+    return { engine, wallet, leaves };
+  }
+
+  type Entry = (
+    engine: TransactionEngine,
+    wallet: FakeWalletGateway,
+  ) => Promise<unknown>;
+
+  const entries: [string, Entry][] = [
+    [
+      'get',
+      (engine) => GetBillByIdUseCase.create(engine).execute('open', userId),
+    ],
+    [
+      'edit',
+      (engine) =>
+        EditBillUseCase.create(engine).execute({
+          id: 'open',
+          userId,
+          amount: 45,
+        }),
+    ],
+    [
+      'settle',
+      (engine, wallet) =>
+        SettleBillUseCase.create(
+          engine,
+          wallet,
+          fakeRunner,
+          () => 'mov-2',
+          () => ON_ROUTE,
+        ).execute({
+          id: 'open',
+          userId,
+          walletId: 'w1',
+          paidAmount: 30,
+          paymentDate: '2026-06-05',
+          paymentMethodDescriptionEnum: 'PIX',
+        }),
+    ],
+    [
+      'global settlement',
+      (engine, wallet) =>
+        GlobalSettleBillUseCase.create(
+          engine,
+          wallet,
+          fakeRunner,
+          () => 'mov-2',
+          () => ON_ROUTE,
+        ).execute({
+          nodeId: 'open',
+          userId,
+          walletId: 'w1',
+          paymentDate: '2026-06-05',
+          paymentMethodDescriptionEnum: 'PIX',
+        }),
+    ],
+    [
+      'reverse',
+      (engine, wallet) =>
+        ReverseBillUseCase.create(
+          engine,
+          wallet,
+          fakeRunner,
+          () => 'mov-2',
+          () => ON_ROUTE,
+        ).execute({ id: 'received', userId }),
+    ],
+    [
+      'delete',
+      (engine) => SoftDeleteBillUseCase.create(engine).execute('open', userId),
+    ],
+  ];
+
+  it.each(entries)(
+    '[C1] %s gives TRANSACTION_NOT_FOUND and changes neither the receivable nor the wallet',
+    async (_entry, run) => {
+      const { engine, wallet, leaves } = await billRouteWithReceivables();
+      const before = await leaves();
+
+      await expect(run(engine, wallet)).rejects.toMatchObject({
+        code: ErrorCode.TRANSACTION_NOT_FOUND,
+      });
+      expect(await leaves()).toEqual(before);
+      expect(wallet.balance).toBe(100);
+      expect(wallet.movements).toHaveLength(1);
+    },
+  );
+});
+
+describe('ReverseBillUseCase of the entry and after paying again', () => {
+  it('[C2] reversing the paid entry of a plan credits the wallet of its settlement and leaves the plan with no paid installment', async () => {
+    const engine = buildEngine();
+    const wallet = new FakeWalletGateway('w1', 100);
+    let seq = 0;
+    await CreateInstallmentBillUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => '2026-06-05T00:00:00.000Z',
+    ).execute({
+      userId,
+      amount: 50,
+      dueDate: '2026-06-10',
+      installments: [{ amount: 40, dueDate: '2026-07-10' }],
+      entry: {
+        amount: 10,
+        paymentDate: '2026-06-05',
+        paymentMethodDescriptionEnum: 'PIX',
+        walletId: 'w1',
+      },
+    });
+    const entryId = wallet.movements[0].refId;
+    const reverse = ReverseBillUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => '2026-06-06T00:00:00.000Z',
+    );
+
+    await expect(
+      reverse.execute({ id: entryId, userId }),
+    ).resolves.toMatchObject({
+      root: { paidInstallmentsCount: 0 },
+      wallet: { id: 'w1', balance: 100 },
+    });
+  });
+
+  it('[C3] a bill reversed and paid again is reversed again: the second reversal credits the latest payment and the wallet returns to its balance before it', async () => {
+    const engine = buildEngine();
+    const wallet = new FakeWalletGateway('w1', 1000);
+    let seq = 0;
+    const settle = SettleBillUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => '2026-06-05T00:00:00.000Z',
+    );
+    const reverse = ReverseBillUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => '2026-06-06T00:00:00.000Z',
+    );
+    const leafId = await createBillLeaf(engine, 150);
+    const pay = (paidAmount: number) =>
+      settle.execute({
+        id: leafId,
+        userId,
+        walletId: 'w1',
+        paidAmount,
+        paymentDate: '2026-06-05',
+        paymentMethodDescriptionEnum: 'PIX',
+      });
+    await pay(150);
+    await reverse.execute({ id: leafId, userId });
+    await pay(155);
+
+    await expect(
+      reverse.execute({ id: leafId, userId }),
+    ).resolves.toMatchObject({ wallet: { id: 'w1', balance: 1000 } });
+    expect(wallet.movements[wallet.movements.length - 1]).toMatchObject({
+      direction: 'CREDIT',
+      refType: 'SETTLEMENT_REVERSAL',
+      refId: leafId,
+      amount: 155,
+    });
+  });
+});
+
+describe('GlobalSettleBillSchema', () => {
+  it('[C10] takes paidAmount and refuses valorPago as an unknown field', async () => {
+    const body = {
+      walletId: 'w1',
+      paymentDate: '2026-06-05',
+      paymentMethodDescriptionEnum: 'PIX',
+    };
+    const rejectUnknown = { whitelist: true, forbidNonWhitelisted: true };
+
+    const refused = await runValidate(
+      GlobalSettleBillSchema,
+      { ...body, valorPago: 270 },
+      rejectUnknown,
+    );
+    const accepted = await runValidate(
+      GlobalSettleBillSchema,
+      { ...body, paidAmount: 270 },
+      rejectUnknown,
+    );
+
+    expect(refused.map((error) => error.property)).toEqual(['valorPago']);
+    expect(accepted).toEqual([]);
   });
 });

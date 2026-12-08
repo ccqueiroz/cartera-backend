@@ -17,7 +17,7 @@ export interface GlobalSettleBillInput {
   paymentDate: string;
   paymentMethodDescriptionEnum: string;
   selection?: string[];
-  valorPago?: number;
+  paidAmount?: number;
 }
 
 /**
@@ -72,7 +72,7 @@ export class GlobalSettleBillUseCase {
         paymentDate: input.paymentDate,
         paymentMethodDescriptionEnum: input.paymentMethodDescriptionEnum,
         selection: input.selection,
-        valorPago: input.valorPago,
+        paidAmount: input.paidAmount,
       });
       if (result.settledAmounts.length === 0) return wallet;
 

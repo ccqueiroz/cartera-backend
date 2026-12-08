@@ -27,14 +27,14 @@ import { ReceivableController } from '@/features/core-finance/receivables/infra/
  *               paymentMethodDescriptionEnum:
  *                 $ref: '#/components/schemas/PaymentMethodDescriptionEnum'
  *               selection: { type: array, items: { type: string } }
- *               valorPago: { type: number }
+ *               paidAmount: { type: number }
  *     responses:
  *       200: { $ref: '#/components/responses/SettleTransactionResultResponse' }
  *       400: { $ref: '#/components/responses/TransactionSettleBadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       403: { $ref: '#/components/responses/UserDisabled' }
  *       404: { $ref: '#/components/responses/TransactionOrWalletNotFound' }
- *       422: { $ref: '#/components/responses/TransactionAlreadyPaid' }
+ *       422: { $ref: '#/components/responses/GlobalSettlementAlreadyPaid' }
  *       500: { $ref: '#/components/responses/InternalServerError' }
  */
 export class GlobalSettleReceivableRoute implements Route {

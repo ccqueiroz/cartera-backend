@@ -42,11 +42,12 @@ export class EditTransactionUseCase {
     const category = await this.resolveCategory(input.categoryDescriptionEnum);
     const updatedAt = this.now();
 
-    if (input.propagate && node.hasChildren) {
-      await this.propagateToUnpaidChildren(node, input, category, updatedAt);
-    }
-
-    return this.repository.mutateAndRollup(input.id, (target) =>
+    // A mãe e as filhas não pagas saem numa transação só, com as filhas relidas dentro dela.
+    return this.repository.mutateManyAndRollup(input.id, (target, children) => {
+      const delta =
+        input.dueDate !== undefined
+          ? monthDelta(target.dueDate, input.dueDate)
+          : 0;
       target.edit({
         amount:
           input.amount !== undefined ? Money.create(input.amount) : undefined,
@@ -54,25 +55,10 @@ export class EditTransactionUseCase {
         categoryDescriptionEnum: category?.descriptionEnum,
         categoryGroup: category?.group,
         updatedAt,
-      }),
-    );
-  }
-
-  private async propagateToUnpaidChildren(
-    mother: Transaction,
-    input: EditTransactionInput,
-    category: { descriptionEnum: string; group: string } | null,
-    updatedAt: string,
-  ): Promise<void> {
-    const delta =
-      input.dueDate !== undefined
-        ? monthDelta(mother.dueDate, input.dueDate)
-        : 0;
-
-    const children = await this.repository.findChildren(mother.id);
-    const edited = children
-      .filter((child) => !child.paid)
-      .map((child) => {
+      });
+      if (!input.propagate || !target.hasChildren) return [];
+      const unpaid = children.filter((child) => !child.paid);
+      for (const child of unpaid)
         child.edit({
           dueDate:
             input.dueDate !== undefined
@@ -82,15 +68,8 @@ export class EditTransactionUseCase {
           categoryGroup: category?.group,
           updatedAt,
         });
-        return child;
-      });
-
-    // Gap ADR-05 deliberado: esta gravação das filhas e o `mutateAndRollup` da mãe
-    // (execute) são 2 writes separados, não 1 `runTransaction`. Inofensivo enquanto
-    // não há consumidor/concorrência — a propagação só toca dueDate/categoria, que
-    // não entram no rollup. Unificar (ex.: `mutateManyAndRollup`) quando
-    // bills/receivables consumirem o engine.
-    if (edited.length > 0) await this.repository.saveMany(edited);
+      return unpaid;
+    });
   }
 
   private async resolveCategory(descriptionEnum?: string) {
