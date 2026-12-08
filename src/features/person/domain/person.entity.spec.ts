@@ -4,6 +4,7 @@ import {
   ValidationError,
 } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
+import { errorCatalog } from '@/shared/kernel/errors/error-catalog';
 
 const VALID_CPF = '39053344705';
 
@@ -170,5 +171,48 @@ describe('Person', () => {
     person.syncEmail('novo@example.com', '2026-06-04T18:00:00.000Z');
     expect(person.email).toBe('novo@example.com');
     expect(person.toPersistence().updatedAt).toBe('2026-06-04T18:00:00.000Z');
+  });
+});
+
+const BIRTH_DATES_NOT_ON_CALENDAR = [
+  '2027-02-31',
+  '2026-13-01',
+  '2027-02-29',
+  '',
+];
+
+const NOT_A_BIRTH_DATE = {
+  code: ErrorCode.VALIDATION_FAILED,
+  params: {
+    details: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_DATE]({
+      attribute: 'birthDate',
+    }),
+  },
+};
+
+const updateBirthDate = (birthDate: string | null): unknown => {
+  const person = makePerson();
+  try {
+    person.update({ birthDate }, '2026-06-04T14:00:00.000Z');
+  } catch (error) {
+    return error;
+  }
+  return person.toOutput().birthDate;
+};
+
+describe('Person birthDate calendar check', () => {
+  it('[C5] rejects a birthDate that is not on the calendar', () => {
+    const rejected = BIRTH_DATES_NOT_ON_CALENDAR.map(updateBirthDate);
+    expect(rejected).toEqual(
+      BIRTH_DATES_NOT_ON_CALENDAR.map(() => expect.any(ValidationError)),
+    );
+    expect(rejected).toMatchObject(
+      BIRTH_DATES_NOT_ON_CALENDAR.map(() => NOT_A_BIRTH_DATE),
+    );
+
+    expect(['2028-02-29', null].map(updateBirthDate)).toStrictEqual([
+      '2028-02-29',
+      null,
+    ]);
   });
 });
