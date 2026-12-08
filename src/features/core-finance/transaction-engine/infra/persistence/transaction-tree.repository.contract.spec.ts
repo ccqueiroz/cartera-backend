@@ -14,6 +14,9 @@ import { AtomicContext, AtomicRunner } from '@/shared/database/atomic-runner';
 import { PaymentStatusEnum } from '@/shared/kernel/enums/payment-status.enum';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { firestoreEmulator } from '@/test/support/firestore-emulator';
+import { TransactionType } from '@/shared/kernel/enums/transaction-type.enum';
+import { BusinessRuleViolationError } from '@/shared/kernel/errors/domain.error';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
 jest.setTimeout(60_000);
 
@@ -88,7 +91,6 @@ const tree = () => [
 
 const SETTLEMENTS = [
   { leafId: 'l1', mutate: settle(120) },
-  { leafId: 'missing', mutate: settle(100) },
   { leafId: 'g2', mutate: settle(100) },
   { leafId: 'c2', mutate: settle(100) },
 ];
@@ -112,17 +114,28 @@ const persisted = (nodes: Transaction[]) =>
 
 type RunAtomic = (work: (ctx: AtomicContext) => Promise<void>) => Promise<void>;
 
-const adapters: [string, () => TransactionTreeRepository, RunAtomic][] = [
+const adapters: [
+  string,
+  (type?: TransactionType) => TransactionTreeRepository,
+  RunAtomic,
+][] = [
   [
     'in-memory',
-    () => new InMemoryTransactionTreeRepository(),
+    (type = 'BILLS') => new InMemoryTransactionTreeRepository(type),
     (work) => work({} as AtomicContext),
   ],
   [
     'firestore (emulator)',
-    () => TransactionTreeRepositoryFirestore.create(db),
+    (type = 'BILLS') => TransactionTreeRepositoryFirestore.create(db, type),
     (work) => AtomicRunner.create(db).run(work),
   ],
+];
+
+// The settlements of the three open leaves of tree(), built before the transaction as the use case does.
+const OPEN_LEAVES_SETTLEMENTS = [
+  { leafId: 'l1', mutate: settle(120) },
+  { leafId: 'g2', mutate: settle(100) },
+  { leafId: 'c2', mutate: settle(100) },
 ];
 
 const leafFilters: [
@@ -346,7 +359,7 @@ describe.each(adapters)(
       ).toEqual([120, 120, 120, 120]);
     });
 
-    it('[BK3-17] settleLeavesAndRollup settles the leaves, skips a missing one, recomputes the ancestors and returns the settled leaves', async () => {
+    it('[BK3-17] settleLeavesAndRollup settles the leaves, recomputes the ancestors and returns the settled leaves', async () => {
       const repository = makeRepository();
       await repository.saveMany(tree());
 
@@ -406,12 +419,98 @@ describe.each(adapters)(
         repository.softDeleteSubtreeAndRollup('missing', DELETED_AT),
       ).rejects.toBeInstanceOf(TransactionNotFoundError);
     });
+
+    it.each([
+      ['BILLS', 'RECEIVABLES'],
+      ['RECEIVABLES', 'BILLS'],
+    ] as const)(
+      '[C1] findActiveById of a %s repository returns null for a %s node and finds its own type',
+      async (own, other) => {
+        const repository = makeRepository(own);
+        await repository.saveMany([
+          node({ id: 'own', type: own }),
+          node({ id: 'other', type: other }),
+        ]);
+
+        expect(await repository.findActiveById('other', 'u1')).toBeNull();
+        expect((await repository.findActiveById('own', 'u1'))?.id).toBe('own');
+      },
+    );
+
+    it('[C6] mutateManyAndRollup rereads the children inside its run and writes the target and the children it changed, so a settle of a child that enters after the reread stays paid', async () => {
+      const repository = makeRepository();
+      await repository.saveMany([
+        node({ id: 'r1', amount: 200, hasChildren: true }),
+        child('c1', 'r1'),
+        child('c2', 'r1'),
+      ]);
+      const moved = {
+        dueDate: '2026-07-10',
+        updatedAt: '2026-06-12T00:00:00.000Z',
+      };
+      let settling: Promise<Transaction> | undefined;
+
+      const root = await repository.mutateManyAndRollup(
+        'r1',
+        (target, children) => {
+          settling ??= repository.mutateAndRollup('c1', settle(100));
+          const open = children.filter((item) => !item.paid);
+          for (const item of open) item.edit(moved);
+          target.edit(moved);
+          return open;
+        },
+      );
+      await settling;
+
+      expect(root.id).toBe('r1');
+      const [mother, settled, open] = await Promise.all(
+        ['r1', 'c1', 'c2'].map(async (id) =>
+          (await repository.findActiveById(id, 'u1'))?.toPersistence(),
+        ),
+      );
+      expect([mother?.dueDate, mother?.paidAmount]).toEqual([
+        '2026-07-10',
+        100,
+      ]);
+      expect(settled?.paid).toBe(true);
+      expect([open?.dueDate, open?.paid]).toEqual(['2026-07-10', false]);
+    });
+
+    it('[C7] settleLeavesAndRollup refuses every leaf when one of them was paid after the settlements were built, and changes nothing', async () => {
+      const repository = makeRepository();
+      await repository.saveMany(tree());
+      await repository.mutateAndRollup('g2', settle(100));
+      const before = persisted(await repository.loadSubtree('r1'));
+
+      const refusal = await repository
+        .settleLeavesAndRollup(OPEN_LEAVES_SETTLEMENTS)
+        .catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(BusinessRuleViolationError);
+      expect(refusal).toMatchObject({
+        code: ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID,
+        params: { dueDates: '2026-06-10' },
+      });
+      expect(persisted(await repository.loadSubtree('r1'))).toEqual(before);
+    });
+
+    it('[C9] settleLeavesAndRollup refuses with TRANSACTION_NOT_FOUND when a leaf was deleted after the settlements were built, and changes nothing', async () => {
+      const repository = makeRepository();
+      await repository.saveMany(tree());
+      await repository.softDeleteSubtreeAndRollup('g2', DELETED_AT);
+      const before = persisted(await repository.loadSubtree('r1'));
+
+      await expect(
+        repository.settleLeavesAndRollup(OPEN_LEAVES_SETTLEMENTS),
+      ).rejects.toMatchObject({ code: ErrorCode.TRANSACTION_NOT_FOUND });
+      expect(persisted(await repository.loadSubtree('r1'))).toEqual(before);
+    });
   },
 );
 
 describe('TransactionTreeRepositoryFirestore atomic run', () => {
   it('[BK3-17] a work that throws after mutateAndRollupTx inside AtomicRunner.run leaves the tree as it was', async () => {
-    const repository = TransactionTreeRepositoryFirestore.create(db);
+    const repository = TransactionTreeRepositoryFirestore.create(db, 'BILLS');
     await repository.saveMany(tree());
     const failure = new Error();
 

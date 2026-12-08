@@ -14,15 +14,22 @@ import { SettleTransactionUseCase } from '@/features/core-finance/transaction-en
 import { GlobalSettlementUseCase } from '@/features/core-finance/transaction-engine/application/global-settlement.usecase';
 import { SoftDeleteTransactionUseCase } from '@/features/core-finance/transaction-engine/application/soft-delete-transaction.usecase';
 import { ReverseTransactionUseCase } from '@/features/core-finance/transaction-engine/application/reverse-transaction.usecase';
+import { TransactionType } from '@/shared/kernel/enums/transaction-type.enum';
 
-export interface TransactionEngineDeps {
+interface TransactionEngineBaseDeps {
   db: Firestore;
   categoryGateway: CategoryGateway;
   paymentMethodGateway: PaymentMethodGateway;
   generateId?: () => string;
   now?: () => string;
-  repository?: TransactionTreeRepository;
 }
+
+/** Ou o `repository` pronto, ou o `type` do motor (um por condutor): o repositório do Firestore só acha a transação desse tipo. */
+export type TransactionEngineDeps = TransactionEngineBaseDeps &
+  (
+    | { repository: TransactionTreeRepository; type?: TransactionType }
+    | { repository?: undefined; type: TransactionType }
+  );
 
 /**
  * Comandos/queries internos do motor, consumidos por Bills/Receivables
@@ -48,7 +55,9 @@ export function makeTransactionEngine(
   const generateId = deps.generateId ?? (() => crypto.randomUUID());
   const now = deps.now ?? (() => new Date().toISOString());
   const repository =
-    deps.repository ?? TransactionTreeRepositoryFirestore.create(deps.db);
+    deps.repository === undefined
+      ? TransactionTreeRepositoryFirestore.create(deps.db, deps.type)
+      : deps.repository;
   const { categoryGateway, paymentMethodGateway } = deps;
 
   return {

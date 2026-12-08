@@ -7,6 +7,7 @@ import {
 import { matchesLeafFilters } from '@/features/core-finance/transaction-engine/infra/persistence/apply-leaf-filters';
 import { TransactionNotFoundError } from '@/features/core-finance/transaction-engine/domain/errors/transaction-not-found.error';
 import { AtomicContext } from '@/shared/database/atomic-runner';
+import { TransactionType } from '@/shared/kernel/enums/transaction-type.enum';
 
 /**
  * Adapter em memória do repositório de árvore. Implementação de referência da
@@ -19,6 +20,9 @@ export class InMemoryTransactionTreeRepository
   implements TransactionTreeRepository
 {
   private readonly store = new Map<string, Transaction>();
+
+  /** `type` é o tipo do motor: `findActiveById` só acha a transação desse tipo. */
+  constructor(public readonly type?: TransactionType) {}
 
   public async save(node: Transaction): Promise<void> {
     this.store.set(node.id, node);
@@ -45,6 +49,7 @@ export class InMemoryTransactionTreeRepository
   ): Promise<Transaction | null> {
     const node = this.store.get(id);
     if (!node || node.isDeleted || node.userId !== userId) return null;
+    if (this.type && node.type !== this.type) return null;
     return node;
   }
 
@@ -96,7 +101,13 @@ export class InMemoryTransactionTreeRepository
     if (!target || target.isDeleted) throw new TransactionNotFoundError();
 
     mutate(target);
+    return this.rollupFrom(target, today);
+  }
 
+  private async rollupFrom(
+    target: Transaction,
+    today?: Date,
+  ): Promise<Transaction> {
     let cursor: Transaction | undefined = target;
     let root = target;
     while (cursor) {
@@ -117,17 +128,31 @@ export class InMemoryTransactionTreeRepository
     return this.mutateAndRollup(targetId, mutate, today);
   }
 
+  public async mutateManyAndRollup(
+    targetId: string,
+    mutate: (target: Transaction, children: Transaction[]) => Transaction[],
+    today?: Date,
+  ): Promise<Transaction> {
+    const target = this.store.get(targetId);
+    if (!target || target.isDeleted) throw new TransactionNotFoundError();
+
+    mutate(target, await this.findChildren(target.id));
+    return this.rollupFrom(target, today);
+  }
+
   public async settleLeavesAndRollup(
     settlements: LeafSettlement[],
     today?: Date,
   ): Promise<Transaction[]> {
-    const settled: Transaction[] = [];
-    for (const settlement of settlements) {
+    const settled = settlements.map((settlement) => {
       const leaf = this.store.get(settlement.leafId);
-      if (!leaf || leaf.isDeleted) continue;
-      settlement.mutate(leaf);
-      settled.push(leaf);
-    }
+      if (!leaf || leaf.isDeleted) throw new TransactionNotFoundError();
+      return leaf;
+    });
+    Transaction.assertNonePaid(settled);
+    settlements.forEach((settlement, index) =>
+      settlement.mutate(settled[index]),
+    );
     await this.rollupAncestorsOf(
       settled.map((leaf) => leaf.id),
       today,

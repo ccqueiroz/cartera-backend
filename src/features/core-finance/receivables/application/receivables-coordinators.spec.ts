@@ -30,6 +30,11 @@ import { ListReceivablesUseCase } from '@/features/core-finance/receivables/appl
 import { GetReceivableByIdUseCase } from '@/features/core-finance/receivables/application/get-receivable-by-id.usecase';
 import { EditReceivableUseCase } from '@/features/core-finance/receivables/application/edit-receivable.usecase';
 import { SoftDeleteReceivableUseCase } from '@/features/core-finance/receivables/application/soft-delete-receivable.usecase';
+import { GlobalSettleReceivableSchema } from '@/features/core-finance/receivables/infra/http/schemas/global-settle-receivable.schema';
+import { runValidate } from '@/packages/clients/class-validator';
+import { Transaction } from '@/features/core-finance/transaction-engine/domain/transaction.entity';
+import { Money } from '@/shared/kernel/value-objects/money.vo';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
 const userId = 'user-1';
 /** The movement `createdAt` as the `updatedAt` of the credit. */
@@ -923,5 +928,184 @@ describe('thin read/mutation use-cases', () => {
     await expect(
       SoftDeleteReceivableUseCase.create(engine).execute(leafId, userId),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('GlobalSettleReceivableSchema', () => {
+  it('[C10] takes paidAmount and refuses valorPago as an unknown field', async () => {
+    const body = {
+      walletId: 'w1',
+      paymentDate: '2026-06-05',
+      paymentMethodDescriptionEnum: 'PIX',
+    };
+    const rejectUnknown = { whitelist: true, forbidNonWhitelisted: true };
+
+    const refused = await runValidate(
+      GlobalSettleReceivableSchema,
+      { ...body, valorPago: 270 },
+      rejectUnknown,
+    );
+    const accepted = await runValidate(
+      GlobalSettleReceivableSchema,
+      { ...body, paidAmount: 270 },
+      rejectUnknown,
+    );
+
+    expect(refused.map((error) => error.property)).toEqual(['valorPago']);
+    expect(accepted).toEqual([]);
+  });
+});
+
+describe('ReverseReceivableUseCase with the id of a bill', () => {
+  it('[C1] reversing an unpaid bill id gives TRANSACTION_NOT_FOUND and changes neither the bill nor the wallet', async () => {
+    const repository = new InMemoryTransactionTreeRepository(
+      TransactionTypeEnum.RECEIVABLES,
+    );
+    const engine = makeTransactionEngine({
+      db: {} as never,
+      repository,
+      type: TransactionTypeEnum.RECEIVABLES,
+      categoryGateway,
+      paymentMethodGateway,
+      now: () => '2026-06-01T00:00:00.000Z',
+    });
+    const bill = Transaction.create({
+      id: 'open',
+      parentId: null,
+      rootId: 'open',
+      userId,
+      personId: userId,
+      type: TransactionTypeEnum.BILLS,
+      amount: Money.create(30),
+      dueDate: '2026-06-10',
+      createdAt: '2026-06-01T00:00:00.000Z',
+    });
+    await repository.save(bill);
+    const before = structuredClone(bill.toPersistence());
+    const wallet = new FakeWalletGateway('w1', 100);
+
+    await expect(
+      ReverseReceivableUseCase.create(
+        engine,
+        wallet,
+        fakeRunner,
+        () => 'mov-1',
+        () => '2026-06-05T00:00:00.000Z',
+      ).execute({ id: 'open', userId }),
+    ).rejects.toMatchObject({ code: ErrorCode.TRANSACTION_NOT_FOUND });
+    expect(bill.toPersistence()).toEqual(before);
+    expect(wallet.balance).toBe(100);
+    expect(wallet.movements).toHaveLength(0);
+  });
+});
+
+describe('GlobalSettleReceivableUseCase on a retried run', () => {
+  type Change = (
+    engine: TransactionEngine,
+    installmentId: string,
+  ) => Promise<unknown>;
+
+  // A plan of 3 installments of 100; another request changes the middle one (due 2026-07-10) between the first attempt and the retry.
+  async function settleRetriedAfter(change: Change) {
+    const repository = new InMemoryTransactionTreeRepository();
+    let counter = 0;
+    const engine = makeTransactionEngine({
+      db: {} as never,
+      repository,
+      categoryGateway,
+      paymentMethodGateway,
+      generateId: () => `tx-${++counter}`,
+      now: () => '2026-06-01T00:00:00.000Z',
+    });
+    const { mother, children } = await engine.createInstallmentPlan.execute({
+      userId,
+      personId: userId,
+      type: TransactionTypeEnum.RECEIVABLES,
+      amount: 300,
+      dueDate: '2026-06-10',
+      installments: [
+        { amount: 100, dueDate: '2026-06-10' },
+        { amount: 100, dueDate: '2026-07-10' },
+        { amount: 100, dueDate: '2026-08-10' },
+      ],
+    });
+    const [first, middle, last] = children.map((child) => child.id);
+    const wallet = new FakeWalletGateway('w1', 1000);
+    const retrying = retryingRunner(wallet);
+    // The in-memory repository writes at once, so the retry puts back the tree of the run start, as Firestore drops the writes of the attempt it retries.
+    const runner = {
+      run: async <T>(work: (ctx: AtomicContext) => Promise<T>): Promise<T> => {
+        const atStart = (await repository.loadSubtree(mother.id)).map((node) =>
+          structuredClone(node.toPersistence()),
+        );
+        let attempt = 0;
+        return retrying.run(async (ctx) => {
+          attempt += 1;
+          if (attempt === 2) {
+            await repository.saveMany(
+              atStart.map((data) => Transaction.with(data)),
+            );
+            await change(engine, middle);
+          }
+          return work(ctx);
+        });
+      },
+    } as AtomicRunner;
+    const settle = () =>
+      GlobalSettleReceivableUseCase.create(
+        engine,
+        wallet,
+        runner,
+        () => 'mov-1',
+        () => '2026-06-05T00:00:00.000Z',
+      ).execute({
+        nodeId: mother.id,
+        userId,
+        walletId: 'w1',
+        paymentDate: '2026-06-05',
+        paymentMethodDescriptionEnum: 'PIX',
+        paidAmount: 270,
+      });
+    const paidOfTheOthers = () =>
+      Promise.all(
+        [first, last].map(
+          async (id) => (await repository.findActiveById(id, userId))?.paid,
+        ),
+      );
+    return { settle, wallet, paidOfTheOthers };
+  }
+
+  it('[C7] refuses with the due date of the installment another request received before the retry, and writes nothing', async () => {
+    const { settle, wallet, paidOfTheOthers } = await settleRetriedAfter(
+      (engine, id) =>
+        engine.settle.execute({
+          id,
+          userId,
+          paymentDate: '2026-06-03',
+          paidAmount: 100,
+          paymentMethodDescriptionEnum: 'PIX',
+        }),
+    );
+
+    await expect(settle()).rejects.toMatchObject({
+      code: ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID,
+      params: { dueDates: '2026-07-10' },
+    });
+    expect(wallet.balance).toBe(1000);
+    expect(wallet.movements).toHaveLength(0);
+    expect(await paidOfTheOthers()).toEqual([false, false]);
+  });
+
+  it('[C9] refuses with TRANSACTION_NOT_FOUND when another request deleted an installment before the retry, and writes nothing', async () => {
+    const { settle, wallet, paidOfTheOthers } = await settleRetriedAfter(
+      (engine, id) => engine.softDelete.execute(id, userId),
+    );
+
+    await expect(settle()).rejects.toMatchObject({
+      code: ErrorCode.TRANSACTION_NOT_FOUND,
+    });
+    expect(wallet.balance).toBe(1000);
+    expect(wallet.movements).toHaveLength(0);
+    expect(await paidOfTheOthers()).toEqual([false, false]);
   });
 });

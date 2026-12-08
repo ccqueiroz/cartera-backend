@@ -18,7 +18,7 @@ interface FinancialIndicatorProps {
   name: string;
   descriptionEnum: FinancialIndicatorDescription;
   period: FinancialIndicatorPeriod;
-  aliquota: number;
+  periodicRate: number;
   fixedRate: number;
   refPeriodMonth: FinancialIndicatorRefMonth | null;
   refPeriodYear: number;
@@ -33,7 +33,7 @@ export interface FinancialIndicatorPersistence {
   name: string;
   descriptionEnum: FinancialIndicatorDescription;
   period: FinancialIndicatorPeriod;
-  aliquota: number;
+  periodicRate: number;
   fixedRate: number;
   refPeriodMonth: FinancialIndicatorRefMonth | null;
   refPeriodYear: number;
@@ -48,7 +48,7 @@ export interface FinancialIndicatorOutput {
   name: string;
   descriptionEnum: FinancialIndicatorDescription;
   period: FinancialIndicatorPeriod;
-  aliquota: number;
+  periodicRate: number;
   fixedRate: number;
   refPeriodMonth: FinancialIndicatorRefMonth | null;
   refPeriodYear: number;
@@ -76,7 +76,7 @@ const REF_MONTH_ENUMS = new Set<string>(
  * Vigência (decisão PO 2026-06-17): `refPeriodYear` é obrigatório; `refPeriodMonth`
  * ausente ⇒ a taxa vale para o ano inteiro, presente ⇒ vale para aquele mês/ano.
  *
- * `aliquota` carrega a parte periódica (lida conforme `period`); `fixedRate`
+ * `periodicRate` carrega a parte periódica (lida conforme `period`); `fixedRate`
  * carrega o adicional fixo cobrado uma vez (ex.: o 0,38% do IOF de crédito) e
  * vale 0 quando não há (decisão PO 2026-06-17 — nunca null).
  */
@@ -88,7 +88,7 @@ export class FinancialIndicator {
     name: string;
     descriptionEnum: FinancialIndicatorDescription;
     period: FinancialIndicatorPeriod;
-    aliquota: number;
+    periodicRate: number;
     fixedRate?: number;
     refPeriodMonth?: FinancialIndicatorRefMonth | null;
     refPeriodYear: number;
@@ -127,14 +127,14 @@ export class FinancialIndicator {
       throw new ValidationError(ErrorCode.VALIDATION_FAILED);
     if (!Number.isInteger(props.refPeriodYear))
       throw new ValidationError(ErrorCode.VALIDATION_FAILED);
-    if (!Number.isFinite(props.aliquota))
+    if (!Number.isFinite(props.periodicRate))
       throw new ValidationError(ErrorCode.MONEY_INVALID_NUMBER);
     if (!Number.isFinite(props.fixedRate))
       throw new ValidationError(ErrorCode.MONEY_INVALID_NUMBER);
   }
 
-  public get aliquota(): number {
-    return this.props.aliquota;
+  public get periodicRate(): number {
+    return this.props.periodicRate;
   }
 
   public get fixedRate(): number {
@@ -146,8 +146,8 @@ export class FinancialIndicator {
    * fixo (`fixedRate` é 0 quando não há). Ex.: IOF crédito PF = 0,0082%/dia +
    * 0,38% = 0,3882%/dia.
    */
-  public get aliquotaTotal(): number {
-    return Number((this.props.aliquota + this.props.fixedRate).toFixed(6));
+  public get totalRate(): number {
+    return Number((this.props.periodicRate + this.props.fixedRate).toFixed(6));
   }
 
   public get descriptionEnum(): FinancialIndicatorDescription {
@@ -168,7 +168,7 @@ export class FinancialIndicator {
       name: this.props.name,
       descriptionEnum: this.props.descriptionEnum,
       period: this.props.period,
-      aliquota: this.props.aliquota,
+      periodicRate: this.props.periodicRate,
       fixedRate: this.props.fixedRate,
       refPeriodMonth: this.props.refPeriodMonth,
       refPeriodYear: this.props.refPeriodYear,

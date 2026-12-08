@@ -402,6 +402,29 @@
         },
         "description": "Carteira criada com os avisos de saldo."
       },
+      "GlobalSettlementAlreadyPaid": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                {
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "description": "Quitação global recusada porque uma parcela pedida já está paga."
+      },
       "HealthStatusResponse": {
         "content": {
           "application/json": {
@@ -949,29 +972,6 @@
         },
         "description": "Sessão ausente, inválida ou expirada."
       },
-      "TransactionAlreadyPaid": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                },
-                {
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "TRANSACTION_ALREADY_PAID"
-                      ]
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "description": "Transação já paga."
-      },
       "TransactionCreateBadRequest": {
         "content": {
           "application/json": {
@@ -1205,9 +1205,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "SETTLEMENT_MOVEMENT_NOT_FOUND",
-                        "TRANSACTION_ALREADY_REVERSED",
-                        "TRANSACTION_REVERSE_ENTRY"
+                        "SETTLEMENT_MOVEMENT_NOT_FOUND"
                       ]
                     }
                   }
@@ -3717,6 +3715,9 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "paidAmount": {
+                    "type": "number"
+                  },
                   "paymentDate": {
                     "type": "string"
                   },
@@ -3728,9 +3729,6 @@
                       "type": "string"
                     },
                     "type": "array"
-                  },
-                  "valorPago": {
-                    "type": "number"
                   },
                   "walletId": {
                     "type": "string"
@@ -3764,7 +3762,7 @@
             "$ref": "#/components/responses/TransactionOrWalletNotFound"
           },
           "422": {
-            "$ref": "#/components/responses/TransactionAlreadyPaid"
+            "$ref": "#/components/responses/GlobalSettlementAlreadyPaid"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -5401,6 +5399,9 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "paidAmount": {
+                    "type": "number"
+                  },
                   "paymentDate": {
                     "type": "string"
                   },
@@ -5412,9 +5413,6 @@
                       "type": "string"
                     },
                     "type": "array"
-                  },
-                  "valorPago": {
-                    "type": "number"
                   },
                   "walletId": {
                     "type": "string"
@@ -5448,7 +5446,7 @@
             "$ref": "#/components/responses/TransactionOrWalletNotFound"
           },
           "422": {
-            "$ref": "#/components/responses/TransactionAlreadyPaid"
+            "$ref": "#/components/responses/GlobalSettlementAlreadyPaid"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

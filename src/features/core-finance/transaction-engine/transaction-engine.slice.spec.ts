@@ -579,7 +579,7 @@ describe('transaction-engine e2e (via factory + in-memory repo)', () => {
         nodeId: mother.id,
         userId,
         selection,
-        valorPago: 1300,
+        paidAmount: 1300,
         paymentDate: '2026-03-10',
         paymentMethodDescriptionEnum: 'PIX',
       });
@@ -724,7 +724,7 @@ describe('transaction-engine e2e (via factory + in-memory repo)', () => {
         nodeId: 'R',
         userId,
         selection: ['A', 'B'],
-        valorPago: 600,
+        paidAmount: 600,
         paymentDate: '2026-03-10',
         paymentMethodDescriptionEnum: 'PIX',
       });
@@ -771,7 +771,7 @@ describe('transaction-engine e2e (via factory + in-memory repo)', () => {
         nodeId: 'R',
         userId,
         selection: ['A', 'a1', 'B'],
-        valorPago: 600,
+        paidAmount: 600,
         paymentDate: '2026-03-10',
         paymentMethodDescriptionEnum: 'PIX',
       });
@@ -896,6 +896,96 @@ describe('transaction-engine e2e (via factory + in-memory repo)', () => {
 
       const noFilter = await engine.list.execute({ userId, scope: 'to_pay' });
       expect(noFilter.content).toHaveLength(2);
+    });
+  });
+
+  describe('edit of a leaf amount and edit with propagation', () => {
+    it('[C5] a paid installment of 100 edited to 120 has paymentVariance -20 and the root sums the currentAmount of the leaves', async () => {
+      const engine = makeEngine();
+      const { children } = await engine.createInstallmentPlan.execute({
+        userId,
+        personId,
+        type: TransactionTypeEnum.BILLS,
+        amount: 200,
+        dueDate: '2026-03-10',
+        installments: [
+          { amount: 100, dueDate: '2026-04-10' },
+          { amount: 100, dueDate: '2026-05-10' },
+        ],
+      });
+      const leafId = children[0].id;
+      await engine.settle.execute({
+        id: leafId,
+        userId,
+        paymentDate: '2026-04-10',
+        paidAmount: 100,
+        paymentMethodDescriptionEnum: 'PIX',
+      });
+
+      const root = await engine.edit.execute({
+        id: leafId,
+        userId,
+        amount: 120,
+      });
+
+      const leaf = await engine.getById.execute(leafId, userId);
+      expect(leaf.node.paymentVariance).toBe(-20);
+      expect(root.toOutput().currentAmount).toBe(220);
+    });
+
+    // A settle of a child that lands after the edit read its target and before the edit writes; a subclass, because be-tests forbids jest.fn on a repository method.
+    class SettledBeforeEditWriteRepository extends InMemoryTransactionTreeRepository {
+      public childToSettle = '';
+
+      public async mutateManyAndRollup(
+        targetId: string,
+        mutate: (target: Transaction, children: Transaction[]) => Transaction[],
+        today?: Date,
+      ): Promise<Transaction> {
+        await this.mutateAndRollup(this.childToSettle, (child) =>
+          child.settle({
+            paymentDate: '2026-04-10',
+            paidAmount: Money.create(400),
+            paymentMethodDescriptionEnum: 'PIX',
+            updatedAt: '2026-01-02T00:00:00.000Z',
+          }),
+        );
+        return super.mutateManyAndRollup(targetId, mutate, today);
+      }
+    }
+
+    it('[C6] an edit with propagation rereads the children in its own write: a child settled after the edit read stays paid with its due date', async () => {
+      const repository = new SettledBeforeEditWriteRepository();
+      const engine = makeEngine(repository);
+      const { mother, children } = await engine.createInstallmentPlan.execute({
+        userId,
+        personId,
+        type: TransactionTypeEnum.BILLS,
+        amount: 800,
+        dueDate: '2026-03-10',
+        installments: [
+          { amount: 400, dueDate: '2026-04-10' },
+          { amount: 400, dueDate: '2026-05-10' },
+        ],
+      });
+      const [settled, open] = children.map((child) => child.id);
+      repository.childToSettle = settled;
+
+      await engine.edit.execute({
+        id: mother.id,
+        userId,
+        dueDate: '2026-06-10',
+        propagate: true,
+      });
+
+      const detail = await engine.getById.execute(mother.id, userId);
+      expect(detail.node.dueDate).toBe('2026-06-10');
+      expect(
+        detail.children.map((child) => [child.id, child.paid, child.dueDate]),
+      ).toEqual([
+        [settled, true, '2026-04-10'],
+        [open, false, '2026-08-10'],
+      ]);
     });
   });
 });

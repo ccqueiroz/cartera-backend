@@ -1,4 +1,4 @@
-import { distributeSettlement, SettlementNode } from './settlement-rateio';
+import { distributeSettlement, SettlementNode } from './settlement-allocation';
 
 const leaf = (id: string, amount: number): SettlementNode => ({
   id,

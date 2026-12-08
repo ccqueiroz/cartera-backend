@@ -5,6 +5,7 @@ import { Transaction } from '@/features/core-finance/transaction-engine/domain/t
 import { TransactionTypeEnum } from '@/shared/kernel/enums/transaction-type.enum';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { AtomicContext } from '@/shared/database/atomic-runner';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
 const userId = 'user-1';
 const changedAt = '2026-06-02T00:00:00.000Z';
@@ -29,7 +30,7 @@ class ChangedBeforeSettleRepository extends InMemoryTransactionTreeRepository {
   }
 }
 
-async function settleWithChange(change: LeafChange, valorPago?: number) {
+async function settleWithChange(change: LeafChange, paidAmount?: number) {
   const repository = new ChangedBeforeSettleRepository();
   let counter = 0;
   const engine = makeTransactionEngine({
@@ -58,7 +59,7 @@ async function settleWithChange(change: LeafChange, valorPago?: number) {
     userId,
     paymentDate: '2026-06-05',
     paymentMethodDescriptionEnum: 'PIX',
-    valorPago,
+    paidAmount,
   });
   return { result, firstId: first.id, lastId: last.id };
 }
@@ -72,14 +73,6 @@ const editLeafTo150: LeafChange = (tree, leafId) =>
   );
 
 describe('GlobalSettlementUseCase', () => {
-  it('[CDC-15] leaves a leaf deleted before the settle out of the settled amounts', async () => {
-    const { result, firstId } = await settleWithChange(deleteLeaf);
-    expect(result).toEqual({
-      settledLeafIds: [firstId],
-      settledAmounts: [{ leafId: firstId, paidAmount: 100 }],
-    });
-  });
-
   it('[CDC-15] settles in full a leaf edited before the settle by its reread amount', async () => {
     const { result, firstId, lastId } = await settleWithChange(editLeafTo150);
     expect(result.settledAmounts).toEqual([
@@ -87,12 +80,132 @@ describe('GlobalSettlementUseCase', () => {
       { leafId: lastId, paidAmount: 150 },
     ]);
   });
+});
 
-  it('[CDC-15] leaves a leaf deleted before a partial settle out and keeps the share of the leaf that settled', async () => {
-    const { result, firstId } = await settleWithChange(deleteLeaf, 150);
-    expect(result).toEqual({
-      settledLeafIds: [firstId],
-      settledAmounts: [{ leafId: firstId, paidAmount: 75 }],
+const payLeaf: LeafChange = (tree, leafId) =>
+  tree.mutateAndRollup(leafId, (leaf) =>
+    leaf.settle({
+      paymentDate: '2026-06-03',
+      paidAmount: Money.create(100),
+      paymentMethodDescriptionEnum: 'PIX',
+      updatedAt: changedAt,
+    }),
+  );
+
+// A plan of 3 installments of 100; the change, when it comes, hits the middle one (due 2026-07-10) between the read and the write.
+async function planOfThree(change?: LeafChange) {
+  const repository = new ChangedBeforeSettleRepository();
+  let counter = 0;
+  const engine = makeTransactionEngine({
+    db: {} as never,
+    repository,
+    categoryGateway: { resolve: async () => null },
+    paymentMethodGateway: { isActive: async () => true },
+    generateId: () => `tx-${++counter}`,
+    now: () => '2026-06-01T00:00:00.000Z',
+  });
+  const { mother, children } = await engine.createInstallmentPlan.execute({
+    userId,
+    personId: 'person-1',
+    type: TransactionTypeEnum.BILLS,
+    amount: 300,
+    dueDate: '2026-06-10',
+    installments: [
+      { amount: 100, dueDate: '2026-06-10' },
+      { amount: 100, dueDate: '2026-07-10' },
+      { amount: 100, dueDate: '2026-08-10' },
+    ],
+  });
+  const [first, middle, last] = children.map((child) => child.id);
+  if (change) repository.changeBeforeSettle = () => change(repository, middle);
+  const paidOfTheOthers = () =>
+    Promise.all(
+      [first, last].map(
+        async (id) => (await repository.findActiveById(id, userId))?.paid,
+      ),
+    );
+  return {
+    engine,
+    motherId: mother.id,
+    ids: [first, middle, last],
+    middle,
+    paidOfTheOthers,
+  };
+}
+
+const request = (nodeId: string) => ({
+  nodeId,
+  userId,
+  paymentDate: '2026-06-05',
+  paymentMethodDescriptionEnum: 'PIX',
+});
+
+describe('GlobalSettlementUseCase refusals', () => {
+  it.each([
+    ['without', undefined],
+    ['with', 270],
+  ])(
+    '[C7] refuses the whole settle %s the paid amount when an installment is paid between the read and the write, and writes nothing',
+    async (_with, paidAmount) => {
+      const { engine, motherId, paidOfTheOthers } = await planOfThree(payLeaf);
+
+      await expect(
+        engine.globalSettlement.executeTx(ctx, {
+          ...request(motherId),
+          paidAmount,
+        }),
+      ).rejects.toMatchObject({
+        code: ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID,
+        params: { dueDates: '2026-07-10' },
+      });
+      expect(await paidOfTheOthers()).toEqual([false, false]);
+    },
+  );
+
+  it('[C8] refuses the whole settle when the selection has an installment already paid, and writes nothing', async () => {
+    const { engine, motherId, ids, middle, paidOfTheOthers } =
+      await planOfThree();
+    await engine.settle.execute({
+      id: middle,
+      userId,
+      paymentDate: '2026-06-03',
+      paidAmount: 100,
+      paymentMethodDescriptionEnum: 'PIX',
     });
+
+    await expect(
+      engine.globalSettlement.execute({
+        ...request(motherId),
+        selection: ids,
+        paidAmount: 270,
+      }),
+    ).rejects.toMatchObject({
+      code: ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID,
+      params: { dueDates: '2026-07-10' },
+    });
+    expect(await paidOfTheOthers()).toEqual([false, false]);
+  });
+
+  it('[C9] refuses with TRANSACTION_NOT_FOUND when the selection has a deleted installment, and writes nothing', async () => {
+    const { engine, motherId, ids, middle, paidOfTheOthers } =
+      await planOfThree();
+    await engine.softDelete.execute(middle, userId);
+
+    await expect(
+      engine.globalSettlement.execute({
+        ...request(motherId),
+        selection: ids,
+      }),
+    ).rejects.toMatchObject({ code: ErrorCode.TRANSACTION_NOT_FOUND });
+    expect(await paidOfTheOthers()).toEqual([false, false]);
+  });
+
+  it('[C9] refuses with TRANSACTION_NOT_FOUND when an installment is deleted between the read and the write, and writes nothing', async () => {
+    const { engine, motherId, paidOfTheOthers } = await planOfThree(deleteLeaf);
+
+    await expect(
+      engine.globalSettlement.executeTx(ctx, request(motherId)),
+    ).rejects.toMatchObject({ code: ErrorCode.TRANSACTION_NOT_FOUND });
+    expect(await paidOfTheOthers()).toEqual([false, false]);
   });
 });

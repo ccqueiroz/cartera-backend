@@ -17,7 +17,7 @@ export interface GlobalSettleReceivableInput {
   paymentDate: string;
   paymentMethodDescriptionEnum: string;
   selection?: string[];
-  valorPago?: number;
+  paidAmount?: number;
 }
 
 /**
@@ -56,6 +56,13 @@ export class GlobalSettleReceivableUseCase {
   ): Promise<SettleReceivableResult> {
     const createdAt = this.now();
 
+    // O plano sai uma vez e vale nas novas tentativas do run: a folha paga ou apagada recusa em vez de sair do rateio.
+    const plan: {
+      settlements?: Awaited<
+        ReturnType<TransactionEngine['globalSettlement']['prepare']>
+      >;
+    } = {};
+
     const wallet = await this.atomicRunner.run(async (ctx) => {
       const wallet = await this.walletGateway.loadWalletTx(
         ctx,
@@ -67,14 +74,18 @@ export class GlobalSettleReceivableUseCase {
           walletId: input.walletId,
         });
 
-      const result = await this.engine.globalSettlement.executeTx(ctx, {
+      plan.settlements ??= await this.engine.globalSettlement.prepare({
         nodeId: input.nodeId,
         userId: input.userId,
         paymentDate: input.paymentDate,
         paymentMethodDescriptionEnum: input.paymentMethodDescriptionEnum,
         selection: input.selection,
-        valorPago: input.valorPago,
+        paidAmount: input.paidAmount,
       });
+      const result = await this.engine.globalSettlement.settlePlannedTx(
+        ctx,
+        plan.settlements,
+      );
       if (result.settledAmounts.length === 0) return wallet;
 
       const total = result.settledAmounts.reduce(

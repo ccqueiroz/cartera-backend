@@ -12,6 +12,10 @@ import { makeFinancialIndicatorModule } from '@/features/financial-indicator/fin
 import { PaymentMethodRepositoryFirestore } from '@/features/payment-method/infra/persistence/payment-method.repository.firestore';
 import { CategoryRepositoryFirestore } from '@/features/category/infra/persistence/category.repository.firestore';
 import { makeTransactionEngine } from '@/features/core-finance/transaction-engine/transaction-engine.factory';
+import {
+  TransactionType,
+  TransactionTypeEnum,
+} from '@/shared/kernel/enums/transaction-type.enum';
 import { makeBillsModule } from '@/features/core-finance/bills/bills.factory';
 import { makeReceivablesModule } from '@/features/core-finance/receivables/receivables.factory';
 import { AtomicRunner } from '@/shared/database/atomic-runner';
@@ -98,27 +102,29 @@ function main(): void {
 
   // Core-finance: o motor (in-context) é montado e injetado no condutor bills.
   // bills coordena motor + wallet atomicamente via AtomicRunner (porta de escrita no bootstrap).
-  const transactionEngine = makeTransactionEngine({
-    db,
-    categoryGateway: CoreFinanceCategoryGatewayAdapter.create(
-      CategoryRepositoryFirestore.create(db),
-    ),
-    paymentMethodGateway: CoreFinancePaymentMethodGatewayAdapter.create(
-      PaymentMethodRepositoryFirestore.create(db),
-    ),
-  });
+  const makeEngineOfType = (type: TransactionType) =>
+    makeTransactionEngine({
+      db,
+      type,
+      categoryGateway: CoreFinanceCategoryGatewayAdapter.create(
+        CategoryRepositoryFirestore.create(db),
+      ),
+      paymentMethodGateway: CoreFinancePaymentMethodGatewayAdapter.create(
+        PaymentMethodRepositoryFirestore.create(db),
+      ),
+    });
   const coreFinanceWalletGateway = CoreFinanceWalletGatewayAdapter.create(
     wallet.internal.wallets,
   );
   const bills = makeBillsModule({
     authMiddleware,
-    engine: transactionEngine,
+    engine: makeEngineOfType(TransactionTypeEnum.BILLS),
     atomicRunner,
     walletGateway: coreFinanceWalletGateway,
   });
   const receivables = makeReceivablesModule({
     authMiddleware,
-    engine: transactionEngine,
+    engine: makeEngineOfType(TransactionTypeEnum.RECEIVABLES),
     atomicRunner,
     walletGateway: coreFinanceWalletGateway,
   });

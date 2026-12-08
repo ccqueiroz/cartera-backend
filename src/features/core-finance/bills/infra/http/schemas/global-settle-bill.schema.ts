@@ -68,5 +68,5 @@ export class GlobalSettleBillSchema {
       }),
     },
   )
-  valorPago?: number;
+  paidAmount?: number;
 }

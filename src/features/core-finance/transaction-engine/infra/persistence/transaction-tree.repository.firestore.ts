@@ -16,6 +16,7 @@ import {
 import { matchesLeafFilters } from '@/features/core-finance/transaction-engine/infra/persistence/apply-leaf-filters';
 import { TransactionNotFoundError } from '@/features/core-finance/transaction-engine/domain/errors/transaction-not-found.error';
 import { AtomicContext } from '@/shared/database/atomic-runner';
+import { TransactionType } from '@/shared/kernel/enums/transaction-type.enum';
 
 /**
  * Árvore achatada na coleção `Transaction` (ADR-04). Escrita atômica
@@ -29,10 +30,17 @@ export class TransactionTreeRepositoryFirestore
 {
   private static readonly COLLECTION = 'Transaction';
 
-  private constructor(private readonly db: Firestore) {}
+  private constructor(
+    private readonly db: Firestore,
+    public readonly type: TransactionType,
+  ) {}
 
-  public static create(db: Firestore): TransactionTreeRepositoryFirestore {
-    return new TransactionTreeRepositoryFirestore(db);
+  /** `type` é o tipo do motor: `findActiveById` só acha a transação desse tipo. */
+  public static create(
+    db: Firestore,
+    type: TransactionType,
+  ): TransactionTreeRepositoryFirestore {
+    return new TransactionTreeRepositoryFirestore(db, type);
   }
 
   public async save(node: Transaction): Promise<void> {
@@ -66,6 +74,7 @@ export class TransactionTreeRepositoryFirestore
     if (!doc.exists) return null;
     const data = doc.data() as TransactionPersistence;
     if (data.deleted || data.userId !== userId) return null;
+    if (data.type !== this.type) return null;
     return Transaction.with(data);
   }
 
@@ -156,12 +165,33 @@ export class TransactionTreeRepositoryFirestore
     mutate: (node: Transaction) => void,
     today?: Date,
   ): Promise<Transaction> {
+    return this.mutateManyAndRollupCore(
+      txn,
+      targetId,
+      (target) => {
+        mutate(target);
+        return [];
+      },
+      today,
+    );
+  }
+
+  private async mutateManyAndRollupCore(
+    txn: FirestoreTransaction,
+    targetId: string,
+    mutate: (target: Transaction, children: Transaction[]) => Transaction[],
+    today?: Date,
+  ): Promise<Transaction> {
     const target = await this.readActive(txn, targetId);
     if (!target) throw new TransactionNotFoundError();
 
-    mutate(target);
+    const changed = mutate(
+      target,
+      await this.readChildren(txn, target.id, new Map()),
+    );
     const updated = new Map<string, Transaction>([[target.id, target]]);
-    const writeOrder: Transaction[] = [target];
+    for (const child of changed) updated.set(child.id, child);
+    const writeOrder: Transaction[] = [target, ...changed];
 
     let cursor: Transaction | undefined = target;
     let root = target;
@@ -182,6 +212,16 @@ export class TransactionTreeRepositoryFirestore
     for (const node of writeOrder)
       txn.set(this.collection().doc(node.id), node.toPersistence());
     return root;
+  }
+
+  public async mutateManyAndRollup(
+    targetId: string,
+    mutate: (target: Transaction, children: Transaction[]) => Transaction[],
+    today?: Date,
+  ): Promise<Transaction> {
+    return this.db.runTransaction((txn) =>
+      this.mutateManyAndRollupCore(txn, targetId, mutate, today),
+    );
   }
 
   public async settleLeavesAndRollup(
@@ -210,11 +250,14 @@ export class TransactionTreeRepositoryFirestore
     const settled: Transaction[] = [];
     for (const settlement of settlements) {
       const leaf = await this.readActive(txn, settlement.leafId);
-      if (!leaf) continue;
-      settlement.mutate(leaf);
-      updated.set(leaf.id, leaf);
+      if (!leaf) throw new TransactionNotFoundError();
       settled.push(leaf);
     }
+    Transaction.assertNonePaid(settled);
+    settlements.forEach((settlement, index) => {
+      settlement.mutate(settled[index]);
+      updated.set(settled[index].id, settled[index]);
+    });
 
     const ancestors = await this.collectAncestors(
       txn,

@@ -185,12 +185,20 @@ export const errorCatalog: Record<ErrorCode, MessageBuilder> = {
   [ErrorCode.TRANSACTION_SETTLE_ON_INTERNAL]: () =>
     'Não é possível quitar diretamente um nó com filhas; quite as folhas.',
   [ErrorCode.TRANSACTION_ALREADY_PAID]: () => 'A transação já está quitada.',
+  [ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID]: (params) => {
+    const dates = String(params?.dueDates)
+      .split(',')
+      .sort()
+      .map((date) => date.split('-').reverse().join('/'));
+    const last = dates.pop();
+    return dates.length === 0
+      ? `A parcela com vencimento em ${last} consta como paga. Revise o pagamento!`
+      : `As parcelas com vencimento em ${dates.join(
+          ', ',
+        )} e ${last} constam como pagas. Revise o pagamento!`;
+  },
   [ErrorCode.TRANSACTION_REVERSE_ON_INTERNAL]: () =>
     'Não é possível estornar um nó com filhas.',
-  [ErrorCode.TRANSACTION_REVERSE_ENTRY]: () =>
-    'A entrada do parcelamento não é estornável; corrija por edição ou exclusão.',
-  [ErrorCode.TRANSACTION_ALREADY_REVERSED]: () =>
-    'A transação já foi estornada.',
   [ErrorCode.TRANSACTION_REVERSE_NOT_PAID]: () =>
     'Não é possível estornar uma transação que não está quitada.',
   [ErrorCode.TRANSACTION_REPARCEL_PAID_LEAF]: () =>

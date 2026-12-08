@@ -60,6 +60,7 @@ describe('wallet concurrency across features (emulator)', () => {
     );
     const engine = makeTransactionEngine({
       db,
+      type: TransactionTypeEnum.BILLS,
       categoryGateway: { resolve: async () => null },
       paymentMethodGateway: { isActive: async () => true },
     });
@@ -120,6 +121,7 @@ describe('wallet concurrency across features (emulator)', () => {
     await Promise.all([seed('w1', 1000), seed('w2', 0)]);
     const engine = makeTransactionEngine({
       db,
+      type: TransactionTypeEnum.BILLS,
       categoryGateway: { resolve: async () => null },
       paymentMethodGateway: { isActive: async () => true },
     });

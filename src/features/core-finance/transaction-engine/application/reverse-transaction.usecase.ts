@@ -6,13 +6,7 @@ import { AtomicContext } from '@/shared/database/atomic-runner';
 /**
  * UC-09 estorno: snapshot em `paymentHistory`, desfaz a quitação, `reversed=true`;
  * a mãe reabre (`IN_PROGRESS`) pelo rollup. Guardas de domínio na entidade:
- * estorno 2x, estornar não-pago, estornar a entrada, estornar nó interno.
- *
- * Gancho D24 (recortado): a perna cartão↔conta — devolver limite ao cartão e
- * debitar/creditar a conta de forma atômica — entra quando `credit-card`/`account`
- * existirem. Molde de referência: liquidação coordenada por use case com gateways
- * injetados (`CreditCardGateway`/`AccountGateway`), numa só transação. Não implementado
- * aqui: este UC entrega só o estorno intrínseco à árvore.
+ * estornar não-pago, estornar nó interno.
  */
 export class ReverseTransactionUseCase {
   private constructor(

@@ -153,7 +153,7 @@ export class ReceivableController {
       paymentDate: req.body.paymentDate,
       paymentMethodDescriptionEnum: req.body.paymentMethodDescriptionEnum,
       selection: req.body.selection,
-      valorPago: req.body.valorPago,
+      paidAmount: req.body.paidAmount,
     });
     res.status(200).json({ data: result });
   };

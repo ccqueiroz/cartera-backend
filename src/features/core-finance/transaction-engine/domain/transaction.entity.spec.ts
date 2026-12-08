@@ -9,6 +9,7 @@ import {
   ValidationError,
 } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
+import { errorCatalog } from '@/shared/kernel/errors/error-catalog';
 
 const createdAt = '2026-01-01T00:00:00.000Z';
 const userId = 'user-1';
@@ -252,28 +253,9 @@ describe('Transaction entity', () => {
       expect(settle).toThrow(BusinessRuleViolationError);
     });
 
-    it('reversing unpaid, down payment, double or internal nodes gives errors', () => {
+    it('reversing an unpaid leaf, or a reversed leaf twice, gives errors', () => {
       const open = leaf('l', 'm', 100, '2026-03-10');
       expect(() => open.reverse(createdAt)).toThrow(BusinessRuleViolationError);
-
-      const entry = Transaction.create({
-        id: 'e',
-        parentId: 'm',
-        rootId: 'm',
-        userId,
-        personId,
-        type: TransactionTypeEnum.BILLS,
-        amount: Money.create(100),
-        dueDate: '2026-03-10',
-        createdAt,
-        firstInstallment: true,
-        paymentDate: '2026-03-10',
-        paidAmount: Money.create(100),
-        paymentMethodDescriptionEnum: 'PIX',
-      });
-      expect(() => entry.reverse(createdAt)).toThrow(
-        BusinessRuleViolationError,
-      );
 
       const paid = leaf('p', 'm', 100, '2026-03-10');
       paid.settle({
@@ -517,6 +499,113 @@ describe('Transaction entity', () => {
       delete (persistence as { origin?: unknown }).origin;
       expect(Transaction.with(persistence).origin).toBe(
         TransactionOriginEnum.MANUAL,
+      );
+    });
+  });
+
+  describe('reversal, amount edit and global settlement refusal', () => {
+    function settleWith(node: Transaction, paidAmount: number) {
+      node.settle({
+        paymentDate: '2026-03-10',
+        paidAmount: Money.create(paidAmount),
+        paymentMethodDescriptionEnum: 'PIX',
+        updatedAt: createdAt,
+      });
+    }
+
+    it('[C2] a paid entry of an installment plan is reversed like any paid leaf', () => {
+      const entry = Transaction.create({
+        id: 'e',
+        parentId: 'm',
+        rootId: 'm',
+        userId,
+        personId,
+        type: TransactionTypeEnum.BILLS,
+        amount: Money.create(100),
+        dueDate: '2026-03-10',
+        createdAt,
+        firstInstallment: true,
+        paymentDate: '2026-03-10',
+        paidAmount: Money.create(100),
+        paymentMethodDescriptionEnum: 'PIX',
+      });
+
+      expect(captureError(() => entry.reverse(createdAt))).toBeNull();
+      expect(entry.paid).toBe(false);
+    });
+
+    it('[C3] a reversed leaf paid again is reversed again, undoing the latest payment', () => {
+      const bill = leaf('b', 'm', 150, '2026-03-10');
+      settleWith(bill, 150);
+      bill.reverse(createdAt);
+      settleWith(bill, 155);
+
+      expect(captureError(() => bill.reverse(createdAt))).toBeNull();
+      expect(bill.paid).toBe(false);
+      expect(
+        bill
+          .toPersistence()
+          .paymentHistory.map((snapshot) => snapshot.paidAmount),
+      ).toEqual([150, 155]);
+    });
+
+    it('[C3] reversing again without paying again gives TRANSACTION_REVERSE_NOT_PAID', () => {
+      const bill = leaf('b', 'm', 150, '2026-03-10');
+      settleWith(bill, 150);
+      bill.reverse(createdAt);
+
+      expect(captureError(() => bill.reverse(createdAt))).toMatchObject({
+        code: ErrorCode.TRANSACTION_REVERSE_NOT_PAID,
+      });
+    });
+
+    it('[C5] editing the amount of an open leaf moves its currentAmount and keeps paymentVariance at 0', () => {
+      const node = leaf('l', 'm', 100, '2026-03-10');
+
+      node.edit({ amount: Money.create(120), updatedAt: createdAt });
+
+      expect(node.toOutput()).toMatchObject({
+        amount: 120,
+        currentAmount: 120,
+        paymentVariance: 0,
+      });
+    });
+
+    it('[C5] editing the amount of a paid leaf moves its currentAmount and sets paymentVariance to paidAmount minus amount', () => {
+      const node = leaf('l', 'm', 100, '2026-03-10');
+      settleWith(node, 100);
+
+      node.edit({ amount: Money.create(120), updatedAt: createdAt });
+
+      expect(node.toOutput()).toMatchObject({
+        amount: 120,
+        currentAmount: 120,
+        paidAmount: 100,
+        paymentVariance: -20,
+      });
+    });
+
+    it('[C7] assertNonePaid refuses the global settlement with the due dates of the paid nodes only', () => {
+      const open = leaf('o', 'm', 100, '2027-01-10');
+      const later = leaf('p2', 'm', 100, '2027-03-10');
+      const earlier = leaf('p1', 'm', 100, '2027-02-10');
+      settleWith(later, 100);
+      settleWith(earlier, 100);
+
+      const refusal = captureError(() =>
+        Transaction.assertNonePaid([open, later, earlier]),
+      ) as BusinessRuleViolationError | null;
+
+      expect(refusal).toBeInstanceOf(BusinessRuleViolationError);
+      expect(refusal?.code).toBe(
+        ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID,
+      );
+      expect(
+        errorCatalog[ErrorCode.TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID](
+          refusal?.params,
+        ),
+      ).toBe(
+        'As parcelas com vencimento em 10/02/2027 e 10/03/2027 constam como pagas. Revise o pagamento!',
       );
     });
   });

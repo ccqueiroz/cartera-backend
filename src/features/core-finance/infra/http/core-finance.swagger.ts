@@ -137,8 +137,6 @@
  *                   code:
  *                     enum:
  *                       - SETTLEMENT_MOVEMENT_NOT_FOUND
- *                       - TRANSACTION_ALREADY_REVERSED
- *                       - TRANSACTION_REVERSE_ENTRY
  *     TransactionSettleBadRequest:
  *       description: Dados inválidos para liquidar a transação.
  *       content:
@@ -173,8 +171,8 @@
  *             required: [data]
  *             properties:
  *               data: { $ref: '#/components/schemas/CreateTransactionResult' }
- *     TransactionAlreadyPaid:
- *       description: Transação já paga.
+ *     GlobalSettlementAlreadyPaid:
+ *       description: Quitação global recusada porque uma parcela pedida já está paga.
  *       content:
  *         application/json:
  *           schema:
@@ -183,7 +181,7 @@
  *               - properties:
  *                   code:
  *                     enum:
- *                       - TRANSACTION_ALREADY_PAID
+ *                       - TRANSACTION_GLOBAL_SETTLEMENT_ALREADY_PAID
  *     TransactionCreateBadRequest:
  *       description: Dados inválidos para criar a transação.
  *       content:
