@@ -134,7 +134,7 @@ describe('wallet concurrency across features (emulator)', () => {
     });
     let sequence = 0;
     const generateId = () => `id-${++sequence}`;
-    const now = () => '2026-06-05T00:00:00.000Z';
+    const now = () => '2026-06-05T12:00:00.000Z';
     const runner = AtomicRunner.create(db);
     let reachPause: () => void = () => undefined;
     const transferPaused = new Promise<void>((resolve) => {

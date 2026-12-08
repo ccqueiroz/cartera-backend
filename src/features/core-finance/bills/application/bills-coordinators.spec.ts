@@ -1219,3 +1219,47 @@ describe('GlobalSettleBillUseCase on a retried run', () => {
     expect(await paidOfTheOthers()).toEqual([false, false]);
   });
 });
+
+describe('ReverseBillUseCase on the Sao Paulo civil day', () => {
+  async function reversalAt(now: string) {
+    const engine = buildEngine();
+    const wallet = new FakeWalletGateway('w1', 100);
+    let seq = 0;
+    const leafId = await createBillLeaf(engine, 30);
+    await SettleBillUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => '2026-10-30T12:00:00.000Z',
+    ).execute({
+      id: leafId,
+      userId,
+      walletId: 'w1',
+      paidAmount: 30,
+      paymentDate: '2026-10-30',
+      paymentMethodDescriptionEnum: 'PIX',
+    });
+    await ReverseBillUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => now,
+    ).execute({ id: leafId, userId });
+    const reversal = wallet.movements.find(
+      (m) => m.refType === 'SETTLEMENT_REVERSAL',
+    );
+    return [reversal?.occurredAt, reversal?.createdAt];
+  }
+
+  it('[C4] dates the reversal movement on the Sao Paulo day of now and keeps its createdAt as the UTC instant', async () => {
+    expect([
+      await reversalAt('2026-11-01T01:00:00.000Z'),
+      await reversalAt('2026-11-01T03:00:00.000Z'),
+    ]).toStrictEqual([
+      ['2026-10-31', '2026-11-01T01:00:00.000Z'],
+      ['2026-11-01', '2026-11-01T03:00:00.000Z'],
+    ]);
+  });
+});

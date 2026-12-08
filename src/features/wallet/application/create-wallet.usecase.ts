@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { Wallet, WalletOutput } from '@/features/wallet/domain/wallet.entity';
 import { WalletMovement } from '@/features/wallet/domain/wallet-movement.entity';
 import {
@@ -43,7 +44,7 @@ export class CreateWalletUseCase {
 
   public async execute(input: CreateWalletInput): Promise<CreateWalletResult> {
     const createdAt = this.now();
-    const occurredAt = createdAt.slice(0, 10);
+    const occurredAt = civilDateInSaoPaulo(createdAt);
     const wallet = Wallet.create({
       id: this.generateId(),
       userId: input.userId,

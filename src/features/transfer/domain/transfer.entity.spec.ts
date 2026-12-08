@@ -84,9 +84,34 @@ describe('Transfer entity', () => {
       amount: 42.5,
       paymentMethodDescriptionEnum: 'CASH',
       transferDate: '2026-05-01',
-      createdAt: '2026-05-01T00:00:00.000Z',
+      createdAt: '2026-05-01T12:00:00.000Z',
     });
     expect(transfer.amount.value).toBe(42.5);
     expect(transfer.id).toBe('t9');
+  });
+});
+
+describe('Transfer entity on the Sao Paulo civil day', () => {
+  it('[C7] refuses a transferDate after the Sao Paulo day of createdAt and accepts that day', () => {
+    expect([
+      codeOf(() =>
+        base({
+          transferDate: '2026-11-01',
+          createdAt: '2026-11-01T01:00:00.000Z',
+        }),
+      ),
+      codeOf(() =>
+        base({
+          transferDate: '2026-10-31',
+          createdAt: '2026-11-01T01:00:00.000Z',
+        }),
+      ),
+      codeOf(() =>
+        base({
+          transferDate: '2026-11-01',
+          createdAt: '2026-11-01T03:00:00.000Z',
+        }),
+      ),
+    ]).toStrictEqual([ErrorCode.TRANSFER_DATE_IN_FUTURE, undefined, undefined]);
   });
 });

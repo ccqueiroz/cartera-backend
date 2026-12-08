@@ -2,6 +2,7 @@ import { WalletOutput } from '@/features/wallet/domain/wallet.entity';
 import { WalletRepository } from '@/features/wallet/domain/ports/wallet.repository.port';
 import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 import { computeAccruedInterest } from '@/features/wallet/application/compute-accrued-interest';
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { applyListParams } from '@/shared/query/apply-list-params';
 import { applyPagination } from '@/shared/query/apply-pagination';
 import { Page, PaginationParams } from '@/shared/query/page';
@@ -31,7 +32,7 @@ export class ListWalletsUseCase {
     const wallets = await this.repository.listActiveByUser(input.userId);
     wallets.sort((a, b) => a.id.localeCompare(b.id));
 
-    const today = this.now().slice(0, 10);
+    const today = civilDateInSaoPaulo(this.now());
     const needsAccrual = wallets.some((w) => w.overdraftSince !== null);
     const iofDailyRate = needsAccrual
       ? await this.indicatorGateway.getActiveIofDailyRate()

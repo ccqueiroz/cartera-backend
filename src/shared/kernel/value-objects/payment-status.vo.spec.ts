@@ -1,9 +1,10 @@
 import { PaymentStatus } from './payment-status.vo';
 import { PaymentStatusEnum } from '@/shared/kernel/enums/payment-status.enum';
 import { TransactionTypeEnum } from '@/shared/kernel/enums/transaction-type.enum';
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 
 describe('PaymentStatus', () => {
-  const today = new Date('2026-06-03T00:00:00.000Z');
+  const today = new Date('2026-06-03T12:00:00.000Z');
 
   it('PAID when paid and BILLS, ignoring the dates', () => {
     const result = PaymentStatus.calculate({
@@ -128,17 +129,65 @@ describe('PaymentStatus', () => {
       analysisDate: new Date('2026-06-03T23:59:59.000Z'),
       transactionType: TransactionTypeEnum.BILLS,
       isPaid: false,
-      today: new Date('2026-06-03T00:00:01.000Z'),
+      today: new Date('2026-06-03T12:00:00.000Z'),
     });
     expect(result.status).toBe(PaymentStatusEnum.DUE_DAY);
   });
 
   it('uses the current date when `today` is not injected', () => {
     const result = PaymentStatus.calculate({
-      analysisDate: new Date(),
+      analysisDate: civilDateInSaoPaulo(new Date()),
       transactionType: TransactionTypeEnum.RECEIVABLES,
       isPaid: false,
     });
     expect(result.status).toBe(PaymentStatusEnum.DUE_DAY);
+  });
+});
+
+describe('PaymentStatus on the Sao Paulo civil day', () => {
+  // 22h of 2026-10-31 in Sao Paulo, already 2026-11-01 in UTC.
+  const lateEveningInSaoPaulo = new Date('2026-11-01T01:00:00.000Z');
+  const statusDue = (
+    analysisDate: string,
+    transactionType = TransactionTypeEnum.BILLS,
+  ) =>
+    PaymentStatus.calculate({
+      analysisDate,
+      transactionType,
+      isPaid: false,
+      today: lateEveningInSaoPaulo,
+    }).status;
+
+  it('[C2] measures the due window from the Sao Paulo day of today, not from the UTC day', () => {
+    expect([
+      statusDue('2026-10-30'),
+      statusDue('2026-10-31'),
+      statusDue('2026-11-01'),
+      statusDue('2026-11-05'),
+      statusDue('2026-11-06'),
+      statusDue('2026-11-06', TransactionTypeEnum.RECEIVABLES),
+    ]).toStrictEqual([
+      PaymentStatusEnum.OVERDUE,
+      PaymentStatusEnum.DUE_DAY,
+      PaymentStatusEnum.DUE_SOON,
+      PaymentStatusEnum.DUE_SOON,
+      PaymentStatusEnum.TO_PAY,
+      PaymentStatusEnum.TO_RECEIVE,
+    ]);
+  });
+
+  it('[C2] reads the current instant in Sao Paulo when today is not injected', () => {
+    jest.useFakeTimers({ now: lateEveningInSaoPaulo });
+    try {
+      const result = PaymentStatus.calculate({
+        analysisDate: '2026-10-31',
+        transactionType: TransactionTypeEnum.BILLS,
+        isPaid: false,
+      });
+
+      expect(result.status).toBe(PaymentStatusEnum.DUE_DAY);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

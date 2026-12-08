@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { ValidationError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
@@ -74,7 +75,7 @@ export class Transfer {
       throw new ValidationError(ErrorCode.TRANSFER_SAME_WALLET);
     if (props.amount.isZero())
       throw new ValidationError(ErrorCode.TRANSFER_AMOUNT_NOT_POSITIVE);
-    if (props.transferDate > props.createdAt.slice(0, 10))
+    if (props.transferDate > civilDateInSaoPaulo(props.createdAt))
       throw new ValidationError(ErrorCode.TRANSFER_DATE_IN_FUTURE);
   }
 

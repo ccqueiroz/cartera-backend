@@ -98,3 +98,28 @@ describe('CreateWalletUseCase', () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 });
+
+describe('CreateWalletUseCase on the Sao Paulo civil day', () => {
+  it('[C5] dates the opening movement of the initial balance on the Sao Paulo day of now and keeps its createdAt as the UTC instant', async () => {
+    const repository = new InMemoryWalletRepository();
+    const useCase = CreateWalletUseCase.create(
+      repository,
+      makeIds(),
+      () => '2026-11-01T01:00:00.000Z',
+    );
+
+    const result = await useCase.execute({
+      userId: 'u1',
+      name: 'Cash',
+      balance: 200,
+    });
+
+    const movements = await repository.listMovements(result.wallet.id, 'u1');
+    expect(
+      movements.map((movement) => {
+        const { occurredAt, createdAt } = movement.toOutput();
+        return [occurredAt, createdAt];
+      }),
+    ).toStrictEqual([['2026-10-31', '2026-11-01T01:00:00.000Z']]);
+  });
+});

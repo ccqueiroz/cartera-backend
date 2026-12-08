@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import {
   BusinessRuleViolationError,
   ValidationError,
@@ -93,7 +94,7 @@ export class Wallet {
     };
     Wallet.validateProps(props);
     if (props.overdraft !== null && props.balance.isNegative())
-      props.overdraft.openEpisode(input.createdAt.slice(0, 10));
+      props.overdraft.openEpisode(civilDateInSaoPaulo(input.createdAt));
     return new Wallet(props);
   }
 

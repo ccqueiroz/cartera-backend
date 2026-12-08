@@ -258,8 +258,11 @@ export class Transaction {
     return node;
   }
 
-  public static with(persistence: TransactionPersistence): Transaction {
-    return new Transaction({
+  public static with(
+    persistence: TransactionPersistence,
+    today?: Date,
+  ): Transaction {
+    const node = new Transaction({
       ...persistence,
       amount: Money.create(persistence.amount),
       currentAmount: Money.create(persistence.currentAmount),
@@ -267,6 +270,8 @@ export class Transaction {
       paymentHistory: [...persistence.paymentHistory],
       origin: persistence.origin ?? TransactionOriginEnum.MANUAL,
     });
+    node.recomputeStatus(today);
+    return node;
   }
 
   /**

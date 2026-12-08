@@ -49,3 +49,49 @@ describe('GetWalletByIdUseCase', () => {
     ).rejects.toMatchObject({ code: ErrorCode.WALLET_NOT_FOUND });
   });
 });
+
+describe('GetWalletByIdUseCase on the Sao Paulo civil day', () => {
+  const withoutIof: FinancialIndicatorGateway = {
+    getActiveIofDailyRate: async () => 0,
+  };
+
+  it('[C6] accrues the overdraft interest up to the Sao Paulo day of now, and 0 for a wallet without an open overdraft', async () => {
+    const repository = new InMemoryWalletRepository();
+    let counter = 0;
+    const ids = () => `id-${++counter}`;
+    const create = CreateWalletUseCase.create(
+      repository,
+      ids,
+      () => '2026-10-28T12:00:00.000Z',
+    );
+    // 1000 owed since 2026-10-28 at 30% a month and no IOF compound at 1% a day:
+    // 3 interest days up to 2026-10-31 give 30.30, and 4 days up to 2026-11-01 would give 40.60.
+    const { wallet: inOverdraft } = await create.execute({
+      userId: 'u1',
+      name: 'Itau',
+      balance: -1000,
+      hasOverdraft: true,
+      overdraftLimit: 1000,
+      overdraftMonthlyRate: 0.3,
+    });
+    const { wallet: notInOverdraft } = await create.execute({
+      userId: 'u1',
+      name: 'Inter',
+      balance: 100,
+      hasOverdraft: true,
+      overdraftLimit: 500,
+    });
+    const getById = GetWalletByIdUseCase.create(
+      repository,
+      withoutIof,
+      () => '2026-11-01T01:00:00.000Z',
+    );
+
+    expect([
+      (await getById.execute({ userId: 'u1', id: inOverdraft.id }))
+        .accruedInterest,
+      (await getById.execute({ userId: 'u1', id: notInOverdraft.id }))
+        .accruedInterest,
+    ]).toStrictEqual([30.3, 0]);
+  });
+});

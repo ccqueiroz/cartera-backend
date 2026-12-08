@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { collectBalanceWarnings } from '@/shared/kernel/value-objects/balance-warnings';
 import {
@@ -56,7 +57,7 @@ export class ReverseReceivableUseCase {
     input: ReverseReceivableInput,
   ): Promise<SettleReceivableResult> {
     const occurredAt = this.now();
-    const occurredDate = occurredAt.slice(0, 10);
+    const occurredDate = civilDateInSaoPaulo(occurredAt);
 
     // O id de outro tipo responde 404 antes de buscar o movimento (senão sairia 422 de movimento não achado).
     await this.engine.getById.execute(input.id, input.userId);

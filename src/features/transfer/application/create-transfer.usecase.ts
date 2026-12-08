@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import {
   Transfer,
   TransferOutput,
@@ -75,7 +76,7 @@ export class CreateTransferUseCase {
     input: CreateTransferInput,
   ): Promise<CreateTransferResult> {
     const createdAt = this.now();
-    const today = createdAt.slice(0, 10);
+    const today = civilDateInSaoPaulo(createdAt);
     const transferDate = input.transferDate ?? today;
 
     this.assertEdges(input, transferDate, today);

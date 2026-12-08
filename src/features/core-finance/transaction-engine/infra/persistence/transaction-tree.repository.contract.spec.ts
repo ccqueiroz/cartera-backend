@@ -17,6 +17,7 @@ import { firestoreEmulator } from '@/test/support/firestore-emulator';
 import { TransactionType } from '@/shared/kernel/enums/transaction-type.enum';
 import { BusinessRuleViolationError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 
 jest.setTimeout(60_000);
 
@@ -524,5 +525,39 @@ describe('TransactionTreeRepositoryFirestore atomic run', () => {
     expect(persisted(await repository.loadSubtree('r1'))).toEqual(
       persisted(tree()),
     );
+  });
+});
+
+describe('TransactionTreeRepositoryFirestore reads of a stored status', () => {
+  it('[C3] listLeaves reads the payment status of the day from the dueDate, filters by it and writes nothing back', async () => {
+    const repository = TransactionTreeRepositoryFirestore.create(db, 'BILLS');
+    // Written straight to the collection, so the stored TO_PAY is a snapshot of an older write.
+    const storeAsToPay = (id: string, dueDate: string) =>
+      db
+        .collection('Transaction')
+        .doc(id)
+        .set({
+          ...node({ id, dueDate }).toPersistence(),
+          paymentStatus: PaymentStatusEnum.TO_PAY,
+        });
+    // The reads use the real clock: dates far from today, and the Sao Paulo day of now.
+    await Promise.all([
+      storeAsToPay('overdue', '2020-01-10'),
+      storeAsToPay('upcoming', '2099-01-10'),
+      storeAsToPay('due-today', civilDateInSaoPaulo(new Date())),
+    ]);
+    const byStatus = async (paymentStatus: PaymentStatusEnum) =>
+      ids(await repository.listLeaves({ userId: 'u1', paymentStatus }));
+
+    expect([
+      await byStatus(PaymentStatusEnum.OVERDUE),
+      await byStatus(PaymentStatusEnum.TO_PAY),
+      await byStatus(PaymentStatusEnum.DUE_DAY),
+    ]).toStrictEqual([['overdue'], ['upcoming'], ['due-today']]);
+    expect(
+      (await db.collection('Transaction').doc('overdue').get()).get(
+        'paymentStatus',
+      ),
+    ).toBe(PaymentStatusEnum.TO_PAY);
   });
 });
