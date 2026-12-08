@@ -9,7 +9,7 @@ import { TransactionNotFoundError } from '@/features/core-finance/transaction-en
 import {
   distributeSettlement,
   SettlementNode,
-} from '@/features/core-finance/transaction-engine/domain/settlement-rateio';
+} from '@/features/core-finance/transaction-engine/domain/settlement-allocation';
 import { ValidationError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
 import { AtomicContext } from '@/shared/database/atomic-runner';
@@ -78,7 +78,14 @@ export class GlobalSettlementUseCase {
     ctx: AtomicContext,
     input: GlobalSettlementInput,
   ): Promise<GlobalSettlementResult> {
-    const settlements = await this.prepare(input);
+    return this.settlePlannedTx(ctx, await this.prepare(input));
+  }
+
+  /** Quita o plano de `prepare` dentro da transação: a nova tentativa do Firestore reconfere as mesmas folhas e recusa a paga ou apagada em vez de ratear de novo. */
+  public async settlePlannedTx(
+    ctx: AtomicContext,
+    settlements: LeafSettlement[],
+  ): Promise<GlobalSettlementResult> {
     if (settlements.length === 0)
       return { settledLeafIds: [], settledAmounts: [] };
     return toResult(
@@ -86,7 +93,7 @@ export class GlobalSettlementUseCase {
     );
   }
 
-  private async prepare(
+  public async prepare(
     input: GlobalSettlementInput,
   ): Promise<LeafSettlement[]> {
     const handle = await this.repository.findActiveById(
@@ -180,7 +187,7 @@ export class GlobalSettlementUseCase {
   }
 }
 
-// O repositório devolve só as folhas da tentativa que gravou: a folha sumida fica fora, e a nova tentativa não repete valor.
+// O repositório devolve as folhas da tentativa que gravou; a folha sumida ou paga recusa o pedido inteiro.
 function toResult(settled: Transaction[]): GlobalSettlementResult {
   const settledAmounts = settled.map((leaf) => ({
     leafId: leaf.id,

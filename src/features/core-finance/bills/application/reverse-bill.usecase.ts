@@ -55,6 +55,9 @@ export class ReverseBillUseCase {
     const occurredAt = this.now();
     const occurredDate = occurredAt.slice(0, 10);
 
+    // O id de outro tipo responde 404 antes de buscar o movimento (senão sairia 422 de movimento não achado).
+    await this.engine.getById.execute(input.id, input.userId);
+
     const { root, wallet } = await this.atomicRunner.run(async (ctx) => {
       const movementRef = await this.walletGateway.findLatestSettlementTx(
         ctx,

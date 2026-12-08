@@ -32,13 +32,13 @@ export class TransactionTreeRepositoryFirestore
 
   private constructor(
     private readonly db: Firestore,
-    public readonly type?: TransactionType,
+    public readonly type: TransactionType,
   ) {}
 
   /** `type` é o tipo do motor: `findActiveById` só acha a transação desse tipo. */
   public static create(
     db: Firestore,
-    type?: TransactionType,
+    type: TransactionType,
   ): TransactionTreeRepositoryFirestore {
     return new TransactionTreeRepositoryFirestore(db, type);
   }
@@ -74,7 +74,7 @@ export class TransactionTreeRepositoryFirestore
     if (!doc.exists) return null;
     const data = doc.data() as TransactionPersistence;
     if (data.deleted || data.userId !== userId) return null;
-    if (this.type && data.type !== this.type) return null;
+    if (data.type !== this.type) return null;
     return Transaction.with(data);
   }
 

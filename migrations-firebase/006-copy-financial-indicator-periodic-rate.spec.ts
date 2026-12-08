@@ -55,4 +55,9 @@ describe('006-copy-financial-indicator-periodic-rate migration', () => {
       iof: { id: 'iof', aliquota: 0.000082, periodicRate: 0.000082 },
     });
   });
+
+  it('[C11] an empty collection does not fail and stays empty', async () => {
+    await expect(copyPeriodicRate(db)).resolves.toBeUndefined();
+    expect(await documents()).toEqual({});
+  });
 });

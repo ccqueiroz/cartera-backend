@@ -121,12 +121,12 @@ const adapters: [
 ][] = [
   [
     'in-memory',
-    (type) => new InMemoryTransactionTreeRepository(type),
+    (type = 'BILLS') => new InMemoryTransactionTreeRepository(type),
     (work) => work({} as AtomicContext),
   ],
   [
     'firestore (emulator)',
-    (type) => TransactionTreeRepositoryFirestore.create(db, type),
+    (type = 'BILLS') => TransactionTreeRepositoryFirestore.create(db, type),
     (work) => AtomicRunner.create(db).run(work),
   ],
 ];
@@ -510,7 +510,7 @@ describe.each(adapters)(
 
 describe('TransactionTreeRepositoryFirestore atomic run', () => {
   it('[BK3-17] a work that throws after mutateAndRollupTx inside AtomicRunner.run leaves the tree as it was', async () => {
-    const repository = TransactionTreeRepositoryFirestore.create(db);
+    const repository = TransactionTreeRepositoryFirestore.create(db, 'BILLS');
     await repository.saveMany(tree());
     const failure = new Error();
 
