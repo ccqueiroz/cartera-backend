@@ -59,7 +59,7 @@ describe('applyListParams', () => {
     const result = applyListParams(items, {
       searchByDate: { field: 'occurredAt', exactlyDate: '2026-01-20' },
     });
-    expect(result.map((item) => item.id)).toEqual(['d']);
+    expect(result.map((item) => item.id)).toEqual(['d', 'e']);
   });
 
   it('keeps the items inside the inclusive interval and leaves out a null date', () => {
@@ -70,7 +70,73 @@ describe('applyListParams', () => {
         finalDate: '2026-01-20',
       },
     });
-    expect(result.map((item) => item.id)).toEqual(['b', 'd']);
+    expect(result.map((item) => item.id)).toEqual(['d', 'e']);
+  });
+
+  describe('with an instant or a civil date field', () => {
+    const idsOf = (
+      list: { id: string; [field: string]: string | null }[],
+      searchByDate: Parameters<typeof applyListParams>[1]['searchByDate'],
+    ) => applyListParams(list, { searchByDate }).map((item) => item.id);
+
+    it('[C1] filters an instant by its civil day in Sao Paulo', () => {
+      const transfers = [
+        // 22:30 of 2026-10-31 in Sao Paulo
+        { id: 'evening', createdAt: '2026-11-01T01:30:00.000Z' },
+        // 00:00 of 2026-11-01 in Sao Paulo
+        { id: 'midnight', createdAt: '2026-11-01T03:00:00.000Z' },
+      ];
+
+      expect(
+        idsOf(transfers, { field: 'createdAt', exactlyDate: '2026-10-31' }),
+      ).toEqual(['evening']);
+      expect(
+        idsOf(transfers, { field: 'createdAt', exactlyDate: '2026-11-01' }),
+      ).toEqual(['midnight']);
+      expect(
+        idsOf(transfers, {
+          field: 'createdAt',
+          initialDate: '2026-10-01',
+          finalDate: '2026-10-31',
+        }),
+      ).toEqual(['evening']);
+    });
+
+    it('[C1] keeps the initial day and leaves out the evening before it in Sao Paulo', () => {
+      const transfers = [
+        // 09:00 of 2026-10-01 in Sao Paulo
+        { id: 'morning', createdAt: '2026-10-01T12:00:00.000Z' },
+        // 23:00 of 2026-09-30 in Sao Paulo
+        { id: 'eve', createdAt: '2026-10-01T02:00:00.000Z' },
+      ];
+
+      expect(
+        idsOf(transfers, { field: 'createdAt', initialDate: '2026-10-01' }),
+      ).toEqual(['morning']);
+    });
+
+    it('keeps a civil date as it is and leaves out a null date', () => {
+      const transfers = [
+        { id: 'civil', transferDate: '2026-10-31' },
+        { id: 'none', transferDate: null },
+      ];
+
+      expect(
+        idsOf(transfers, { field: 'transferDate', exactlyDate: '2026-10-31' }),
+      ).toEqual(['civil']);
+    });
+
+    it('[C3] leaves out an invalid instant without throwing and keeps the other items', () => {
+      const transfers = [
+        { id: 'short', createdAt: 'not-a-date' },
+        { id: 'valid', createdAt: '2026-10-15T12:00:00.000Z' },
+        { id: 'long', createdAt: 'not-a-valid-instant' },
+      ];
+
+      expect(
+        idsOf(transfers, { field: 'createdAt', initialDate: '2026-10-01' }),
+      ).toEqual(['valid']);
+    });
   });
 
   it.each([
