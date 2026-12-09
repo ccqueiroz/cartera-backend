@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { PaginationParams, SortOrder } from '@/shared/query/page';
 
 type Cell = string | number | null;
@@ -26,7 +27,9 @@ export function applyListParams<T extends object>(
     result = result.filter((item) => {
       const value = cell(item, field);
       if (value === null) return false;
-      const day = String(value).slice(0, 10);
+      const text = String(value);
+      if (Number.isNaN(Date.parse(text))) return false;
+      const day = text.length > 10 ? civilDateInSaoPaulo(text) : text;
       if (exactlyDate) return day === exactlyDate;
       return (
         (!initialDate || day >= initialDate) && (!finalDate || day <= finalDate)
