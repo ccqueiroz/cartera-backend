@@ -4,8 +4,9 @@ import { InMemoryWalletRepository } from '@/features/wallet/infra/persistence/in
 import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
+const iofRates = { periodicRate: 0.000082, fixedRate: 0.003718 };
 const gateway: FinancialIndicatorGateway = {
-  getActiveIofDailyRate: async () => 0.0038,
+  getActiveIofRates: async () => iofRates,
 };
 const now = () => '2026-06-14T10:00:00.000Z';
 
@@ -52,7 +53,7 @@ describe('GetWalletByIdUseCase', () => {
 
 describe('GetWalletByIdUseCase on the Sao Paulo civil day', () => {
   const withoutIof: FinancialIndicatorGateway = {
-    getActiveIofDailyRate: async () => 0,
+    getActiveIofRates: async () => ({ periodicRate: 0, fixedRate: 0 }),
   };
 
   it('[C6] accrues the overdraft interest up to the Sao Paulo day of now, and 0 for a wallet without an open overdraft', async () => {

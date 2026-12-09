@@ -6,8 +6,9 @@ import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financ
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
 import { PaginationParams, SortOrder } from '@/shared/query/page';
 
+const iofRates = { periodicRate: 0.000082, fixedRate: 0.003718 };
 const gateway: FinancialIndicatorGateway = {
-  getActiveIofDailyRate: async () => 0.0038,
+  getActiveIofRates: async () => iofRates,
 };
 const now = () => '2026-06-14T10:00:00.000Z';
 
@@ -94,7 +95,7 @@ describe('[BK2-48] ListWalletsUseCase params', () => {
 
 describe('ListWalletsUseCase on the Sao Paulo civil day', () => {
   const withoutIof: FinancialIndicatorGateway = {
-    getActiveIofDailyRate: async () => 0,
+    getActiveIofRates: async () => ({ periodicRate: 0, fixedRate: 0 }),
   };
 
   it('[C6] accrues the overdraft interest of each wallet up to the Sao Paulo day of now, and 0 for a wallet without an open overdraft', async () => {

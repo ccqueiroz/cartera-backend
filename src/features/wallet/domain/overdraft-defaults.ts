@@ -4,6 +4,7 @@
  * só quando o usuário não informa a taxa da própria carteira.
  */
 export const DEFAULT_OVERDRAFT_MONTHLY_RATE = 0.08;
-export const DEFAULT_OVERDRAFT_IOF_DAILY_RATE = 0.0038;
+export const DEFAULT_OVERDRAFT_IOF_PERIODIC_RATE = 0.000082;
+export const DEFAULT_OVERDRAFT_IOF_FIXED_RATE = 0.0038;
 export const OVERDRAFT_IOF_ANNUAL_CEILING = 0.2988;
 export const DEFAULT_OVERDRAFT_GRACE_DAYS = 0;

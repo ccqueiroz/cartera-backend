@@ -36,12 +36,12 @@ export class GetWalletByIdUseCase {
         input.id,
         input.userId,
       );
-      const iofDailyRate = await this.indicatorGateway.getActiveIofDailyRate();
+      const iofRates = await this.indicatorGateway.getActiveIofRates();
       accrued = computeAccruedInterest({
         wallet,
         movements,
         today: civilDateInSaoPaulo(this.now()),
-        iofDailyRate,
+        iofRates,
       });
     }
 
