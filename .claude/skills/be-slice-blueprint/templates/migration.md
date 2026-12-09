@@ -27,15 +27,13 @@ export default async function (db: admin.firestore.Firestore) {
       .get();
     if (!existing.empty) continue;
     const id = randomUUID();
-    await categories
-      .doc(id)
-      .set({
-        id,
-        ...category,
-        createdAt: new Date().toISOString(),
-        updatedAt: null,
-        deletedAt: null,
-      });
+    await categories.doc(id).set({
+      id,
+      ...category,
+      createdAt: new Date().toISOString(),
+      updatedAt: null,
+      deletedAt: null,
+    });
   }
 }
 ```

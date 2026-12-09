@@ -1,0 +1,3 @@
+src/shared/http/swagger/openapi.json
+coverage/
+dist/
