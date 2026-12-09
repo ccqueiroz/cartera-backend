@@ -187,3 +187,36 @@ describe('AdjustBalanceUseCase', () => {
     },
   );
 });
+
+describe('AdjustBalanceUseCase on the Sao Paulo civil day', () => {
+  it('[C5] dates a deposit and a withdrawal without occurredAt on the Sao Paulo day of now, and keeps an informed occurredAt as it came', async () => {
+    const repository = new InMemoryWalletRepository();
+    const ids = makeIds();
+    const id = await seedWallet(repository, ids);
+    const adjust = AdjustBalanceUseCase.create(
+      repository,
+      gateway,
+      ids,
+      () => '2026-11-01T01:00:00.000Z',
+    );
+    const datesOf = async (
+      operation: WalletAdjustOperation,
+      occurredAt?: string,
+    ) =>
+      (
+        await adjust.execute({
+          userId: 'u1',
+          id,
+          operation,
+          amount: 10,
+          occurredAt,
+        })
+      ).movements.map((movement) => movement.occurredAt);
+
+    expect([
+      await datesOf(WalletAdjustOperation.DEPOSIT),
+      await datesOf(WalletAdjustOperation.WITHDRAW),
+      await datesOf(WalletAdjustOperation.WITHDRAW, '2026-10-15'),
+    ]).toStrictEqual([['2026-10-31'], ['2026-10-31'], ['2026-10-15']]);
+  });
+});

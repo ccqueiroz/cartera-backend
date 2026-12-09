@@ -215,3 +215,16 @@ describe('Wallet entity', () => {
     expect(restored.overdraftConfig).toBeNull();
   });
 });
+
+describe('Wallet entity on the Sao Paulo civil day', () => {
+  it('[C5] a wallet born negative with an overdraft opens the episode on the Sao Paulo day of createdAt', () => {
+    const wallet = build({
+      balance: -50,
+      hasOverdraft: true,
+      overdraftLimit: 100,
+      createdAt: '2026-11-01T01:00:00.000Z',
+    });
+
+    expect(wallet.overdraftSince).toBe('2026-10-31');
+  });
+});

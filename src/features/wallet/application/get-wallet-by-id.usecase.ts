@@ -2,6 +2,7 @@ import { WalletOutput } from '@/features/wallet/domain/wallet.entity';
 import { WalletRepository } from '@/features/wallet/domain/ports/wallet.repository.port';
 import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 import { computeAccruedInterest } from '@/features/wallet/application/compute-accrued-interest';
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { EntityNotFoundError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
@@ -39,7 +40,7 @@ export class GetWalletByIdUseCase {
       accrued = computeAccruedInterest({
         wallet,
         movements,
-        today: this.now().slice(0, 10),
+        today: civilDateInSaoPaulo(this.now()),
         iofDailyRate,
       });
     }

@@ -411,3 +411,46 @@ describe('CreateTransferUseCase', () => {
     },
   );
 });
+
+describe('CreateTransferUseCase on the Sao Paulo civil day', () => {
+  /** The recorded transferDate, or the code of the ValidationError (400) that refused the transfer. */
+  function transferAt(
+    now: string,
+    transferDate?: string,
+    wallets: Record<string, TestWallet | null> = {
+      w1: snapshot({ balance: 300 }),
+      w2: snapshot(),
+    },
+  ): Promise<unknown> {
+    return CreateTransferUseCase.create(
+      new InMemoryTransferRepository(),
+      walletGatewayWith(wallets),
+      activePaymentMethod,
+      fakeRunner,
+      makeIds(),
+      () => now,
+    )
+      .execute(validInput({ transferDate }))
+      .then(
+        (result) => result.transfer.transferDate,
+        (error: unknown) =>
+          error instanceof ValidationError ? error.code : error,
+      );
+  }
+
+  it('[C7] records a transfer without transferDate on the Sao Paulo day of now', async () => {
+    expect(await transferAt('2026-11-01T01:00:00.000Z')).toBe('2026-10-31');
+  });
+
+  it('[C7] refuses a transferDate after the Sao Paulo day of now with TRANSFER_DATE_IN_FUTURE before loading the wallets, and accepts that day', async () => {
+    expect([
+      await transferAt('2026-11-01T01:00:00.000Z', '2026-11-01', {}),
+      await transferAt('2026-11-01T01:00:00.000Z', '2026-10-31'),
+      await transferAt('2026-11-01T03:00:00.000Z', '2026-11-01'),
+    ]).toStrictEqual([
+      ErrorCode.TRANSFER_DATE_IN_FUTURE,
+      '2026-10-31',
+      '2026-11-01',
+    ]);
+  });
+});

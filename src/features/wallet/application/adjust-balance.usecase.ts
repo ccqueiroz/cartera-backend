@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { Wallet, WalletOutput } from '@/features/wallet/domain/wallet.entity';
 import {
   WalletMovement,
@@ -83,7 +84,7 @@ export class AdjustBalanceUseCase {
     input: AdjustBalanceInput,
   ): Promise<WalletMutation<AdjustBalanceResult>> {
     const timestamp = this.now();
-    const occurredAt = input.occurredAt ?? timestamp.slice(0, 10);
+    const occurredAt = input.occurredAt ?? civilDateInSaoPaulo(timestamp);
     const amount = Money.create(input.amount);
     const movements: WalletMovement[] = [];
 

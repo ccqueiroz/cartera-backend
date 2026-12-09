@@ -610,3 +610,97 @@ describe('Transaction entity', () => {
     });
   });
 });
+
+describe('Transaction entity: payment status recomputed on read', () => {
+  type Stored = Parameters<typeof Transaction.with>[0];
+  // 22h of 2026-10-31 in Sao Paulo, already 2026-11-01 in UTC.
+  const lateEveningInSaoPaulo = new Date('2026-11-01T01:00:00.000Z');
+
+  function stored(overrides: Partial<Stored>): Stored {
+    return {
+      ...leaf('s', 'm', 100, '2026-10-31').toPersistence(),
+      ...overrides,
+    };
+  }
+
+  const readStatus = (overrides: Partial<Stored>) =>
+    Transaction.with(stored(overrides), lateEveningInSaoPaulo).paymentStatus;
+
+  it.each([
+    ['2026-10-28', PaymentStatusEnum.OVERDUE],
+    ['2026-10-31', PaymentStatusEnum.DUE_DAY],
+    ['2026-11-03', PaymentStatusEnum.DUE_SOON],
+  ])(
+    '[C3] reads a bill leaf stored TO_PAY and due %s as %s',
+    (dueDate, expected) => {
+      expect(
+        readStatus({ paymentStatus: PaymentStatusEnum.TO_PAY, dueDate }),
+      ).toBe(expected);
+    },
+  );
+
+  it('[C3] reads a leaf stored DUE_SOON or DUE_DAY with a past dueDate as OVERDUE', () => {
+    expect(
+      [PaymentStatusEnum.DUE_SOON, PaymentStatusEnum.DUE_DAY].map(
+        (paymentStatus) => readStatus({ paymentStatus, dueDate: '2026-10-28' }),
+      ),
+    ).toStrictEqual([PaymentStatusEnum.OVERDUE, PaymentStatusEnum.OVERDUE]);
+  });
+
+  it('[C3] reads a receivable leaf stored TO_RECEIVE with a past dueDate as OVERDUE', () => {
+    expect(
+      readStatus({
+        type: TransactionTypeEnum.RECEIVABLES,
+        paymentStatus: PaymentStatusEnum.TO_RECEIVE,
+        dueDate: '2026-10-28',
+      }),
+    ).toBe(PaymentStatusEnum.OVERDUE);
+  });
+
+  it('[C3] reads a paid leaf with a past dueDate as PAID for a bill and RECEIVED for a receivable, whatever status was stored', () => {
+    const paidAndStale = {
+      paid: true,
+      paymentStatus: PaymentStatusEnum.OVERDUE,
+      dueDate: '2026-10-28',
+    };
+
+    expect([
+      readStatus(paidAndStale),
+      readStatus({ ...paidAndStale, type: TransactionTypeEnum.RECEIVABLES }),
+    ]).toStrictEqual([PaymentStatusEnum.PAID, PaymentStatusEnum.RECEIVED]);
+  });
+
+  it('[C3] reads an unpaid node with children as IN_PROGRESS, whatever status was stored', () => {
+    expect(
+      readStatus({
+        hasChildren: true,
+        paid: false,
+        paymentStatus: PaymentStatusEnum.OVERDUE,
+        dueDate: '2026-10-28',
+      }),
+    ).toBe(PaymentStatusEnum.IN_PROGRESS);
+  });
+
+  it('[C3] reads a stored leaf without a valid dueDate without throwing, as TO_PAY for a bill and TO_RECEIVE for a receivable', () => {
+    const withoutDueDate = stored({
+      paymentStatus: PaymentStatusEnum.DUE_SOON,
+    });
+    delete (withoutDueDate as { dueDate?: unknown }).dueDate;
+    const withInvalidDueDate = stored({
+      type: TransactionTypeEnum.RECEIVABLES,
+      paymentStatus: PaymentStatusEnum.DUE_SOON,
+      dueDate: 'not-a-date',
+    });
+
+    const read = () => [
+      Transaction.with(withoutDueDate, lateEveningInSaoPaulo).paymentStatus,
+      Transaction.with(withInvalidDueDate, lateEveningInSaoPaulo).paymentStatus,
+    ];
+
+    expect(captureError(read)).toBeNull();
+    expect(read()).toStrictEqual([
+      PaymentStatusEnum.TO_PAY,
+      PaymentStatusEnum.TO_RECEIVE,
+    ]);
+  });
+});

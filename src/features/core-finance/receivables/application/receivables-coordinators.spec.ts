@@ -245,7 +245,7 @@ describe('ReverseReceivableUseCase', () => {
       wallet,
       fakeRunner,
       () => `mov-${++seq}`,
-      () => '2026-06-06T00:00:00.000Z',
+      () => '2026-06-06T12:00:00.000Z',
     );
     const leafId = await createReceivableLeaf(engine, 30);
     await settle.execute({
@@ -270,7 +270,7 @@ describe('ReverseReceivableUseCase', () => {
     });
     expect(wallet.savedDates).toEqual({
       occurredAt: '2026-06-06',
-      updatedAt: '2026-06-06T00:00:00.000Z',
+      updatedAt: '2026-06-06T12:00:00.000Z',
     });
     expect(result.warnings).toEqual([]);
   });
@@ -1107,5 +1107,64 @@ describe('GlobalSettleReceivableUseCase on a retried run', () => {
     expect(wallet.balance).toBe(1000);
     expect(wallet.movements).toHaveLength(0);
     expect(await paidOfTheOthers()).toEqual([false, false]);
+  });
+});
+
+describe('ReverseReceivableUseCase on the Sao Paulo civil day', () => {
+  async function reversalAt(now: string) {
+    const engine = buildEngine();
+    const wallet = new FakeWalletGateway('w1', 100);
+    let seq = 0;
+    const leafId = await createReceivableLeaf(engine, 30);
+    await SettleReceivableUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => '2026-10-30T12:00:00.000Z',
+    ).execute({
+      id: leafId,
+      userId,
+      walletId: 'w1',
+      paidAmount: 30,
+      paymentDate: '2026-10-30',
+      paymentMethodDescriptionEnum: 'PIX',
+    });
+    await ReverseReceivableUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => `mov-${++seq}`,
+      () => now,
+    ).execute({ id: leafId, userId });
+    const reversal = wallet.movements.find(
+      (m) => m.refType === 'SETTLEMENT_REVERSAL',
+    );
+    return {
+      movement: [reversal?.occurredAt, reversal?.createdAt],
+      walletDebit: wallet.savedDates,
+    };
+  }
+
+  it('[C4] dates the reversal movement and the wallet debit on the Sao Paulo day of now and keeps the instant in UTC', async () => {
+    expect([
+      await reversalAt('2026-11-01T01:00:00.000Z'),
+      await reversalAt('2026-11-01T03:00:00.000Z'),
+    ]).toStrictEqual([
+      {
+        movement: ['2026-10-31', '2026-11-01T01:00:00.000Z'],
+        walletDebit: {
+          occurredAt: '2026-10-31',
+          updatedAt: '2026-11-01T01:00:00.000Z',
+        },
+      },
+      {
+        movement: ['2026-11-01', '2026-11-01T03:00:00.000Z'],
+        walletDebit: {
+          occurredAt: '2026-11-01',
+          updatedAt: '2026-11-01T03:00:00.000Z',
+        },
+      },
+    ]);
   });
 });

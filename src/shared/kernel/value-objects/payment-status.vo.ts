@@ -1,3 +1,4 @@
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { PaymentStatusEnum } from '@/shared/kernel/enums/payment-status.enum';
 import {
   TransactionType,
@@ -54,11 +55,7 @@ export class PaymentStatus {
       analysisDate.getUTCMonth(),
       analysisDate.getUTCDate(),
     );
-    const todayUtc = Date.UTC(
-      today.getUTCFullYear(),
-      today.getUTCMonth(),
-      today.getUTCDate(),
-    );
+    const todayUtc = Date.parse(civilDateInSaoPaulo(today));
     return Math.round((analysisUtc - todayUtc) / MILLISECONDS_PER_DAY);
   }
 
