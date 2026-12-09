@@ -4,7 +4,12 @@
  * ativo. O adapter (bootstrap) delega à feature financial-indicator — a wallet
  * nunca a importa direto.
  */
+export interface IofRates {
+  periodicRate: number;
+  fixedRate: number;
+}
+
 export interface FinancialIndicatorGateway {
-  /** IOF diário vigente; cai no default `0.0038` quando não há indicador ativo. */
-  getActiveIofDailyRate(): Promise<number>;
+  /** A parte periódica e o adicional fixo do IOF vigente, nunca o total; sem indicador ativo, as reservas do overdraft-defaults. */
+  getActiveIofRates(): Promise<IofRates>;
 }

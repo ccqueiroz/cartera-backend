@@ -6,6 +6,7 @@ import {
   addDays,
   listDays,
 } from '@/features/wallet/domain/overdraft.service';
+import { IofRates } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 
 function signedDelta(movement: WalletMovement): number {
   const sign =
@@ -23,9 +24,9 @@ export function computeAccruedInterest(input: {
   wallet: Wallet;
   movements: WalletMovement[];
   today: string;
-  iofDailyRate: number;
+  iofRates: IofRates;
 }): number {
-  const { wallet, movements, today, iofDailyRate } = input;
+  const { wallet, movements, today, iofRates } = input;
   const since = wallet.overdraftSince;
   const config = wallet.overdraftConfig;
   if (since === null || config === null) return 0;
@@ -56,6 +57,6 @@ export function computeAccruedInterest(input: {
   return accruedInterestFromOutstanding(
     outstandingByInterestDay,
     monthlyRate,
-    iofDailyRate,
+    iofRates.periodicRate + iofRates.fixedRate,
   );
 }

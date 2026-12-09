@@ -15,8 +15,9 @@ function makeIds() {
   return () => `id-${++counter}`;
 }
 
+const iofRates = { periodicRate: 0.000082, fixedRate: 0.003718 };
 const gateway: FinancialIndicatorGateway = {
-  getActiveIofDailyRate: async () => 0.0038,
+  getActiveIofRates: async () => iofRates,
 };
 
 async function seedWallet(

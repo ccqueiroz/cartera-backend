@@ -34,9 +34,9 @@ export class ListWalletsUseCase {
 
     const today = civilDateInSaoPaulo(this.now());
     const needsAccrual = wallets.some((w) => w.overdraftSince !== null);
-    const iofDailyRate = needsAccrual
-      ? await this.indicatorGateway.getActiveIofDailyRate()
-      : 0;
+    const iofRates = needsAccrual
+      ? await this.indicatorGateway.getActiveIofRates()
+      : { periodicRate: 0, fixedRate: 0 };
 
     const outputs: WalletOutput[] = [];
     for (const wallet of wallets) {
@@ -50,7 +50,7 @@ export class ListWalletsUseCase {
           wallet,
           movements,
           today,
-          iofDailyRate,
+          iofRates,
         });
       }
       outputs.push(wallet.toOutput(accrued));

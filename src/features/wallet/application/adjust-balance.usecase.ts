@@ -139,12 +139,12 @@ export class AdjustBalanceUseCase {
       wallet.id,
       wallet.userId,
     );
-    const iofDailyRate = await this.indicatorGateway.getActiveIofDailyRate();
+    const iofRates = await this.indicatorGateway.getActiveIofRates();
     const accrued = computeAccruedInterest({
       wallet,
       movements: existing,
       today: occurredAt,
-      iofDailyRate,
+      iofRates,
     });
     if (accrued <= 0) return;
 
