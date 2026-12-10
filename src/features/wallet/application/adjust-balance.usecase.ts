@@ -146,20 +146,28 @@ export class AdjustBalanceUseCase {
       today: occurredAt,
       iofRates,
     });
-    const accrued = charges.interest + charges.iof;
-    if (accrued <= 0) return;
-
-    const interest = Money.create(accrued);
-    wallet.debit(interest, occurredAt, timestamp);
-    movements.push(
-      this.movement(wallet, {
-        direction: WalletMovementDirectionEnum.DEBIT,
-        amount: interest,
+    const pending = [
+      {
+        value: charges.interest,
         refType: WalletMovementRefTypeEnum.OVERDRAFT_INTEREST,
-        occurredAt,
-        timestamp,
-      }),
-    );
+      },
+      { value: charges.iof, refType: WalletMovementRefTypeEnum.OVERDRAFT_IOF },
+    ].filter((charge) => charge.value > 0);
+    if (pending.length === 0) return;
+
+    for (const charge of pending) {
+      const amount = Money.create(charge.value);
+      wallet.debit(amount, occurredAt, timestamp);
+      movements.push(
+        this.movement(wallet, {
+          direction: WalletMovementDirectionEnum.DEBIT,
+          amount,
+          refType: charge.refType,
+          occurredAt,
+          timestamp,
+        }),
+      );
+    }
     wallet.restartOverdraftEpisode(occurredAt);
   }
 

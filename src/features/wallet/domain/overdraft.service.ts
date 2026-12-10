@@ -41,41 +41,6 @@ export function overdraftIof(
   return Number(iof.toFixed(2));
 }
 
-/**
- * Fator diário composto do cheque-especial (base FEBRABAN 2026, W13). O IOF
- * entra DIRETO no fator (fórmula literal): `f = 1 + i_m/30 + IOF_diário`.
- */
-export function overdraftDailyFactor(
-  monthlyRate: number,
-  iofDailyRate: number,
-): number {
-  return 1 + monthlyRate / 30 + iofDailyRate;
-}
-
-/**
- * Juros acumulados sobre a série diária do saldo devedor (W13). Cada dia
- * compõe o devedor anterior e soma o novo saque (delta de principal) do dia,
- * ambos rendendo no dia. `jurosAcumulados = devedorCompostoAtéHoje − principalUsado`.
- * Para principal constante P por d dias equivale a `P × f^d − P`.
- */
-export function accruedInterestFromOutstanding(
-  outstandingByInterestDay: number[],
-  monthlyRate: number,
-  iofDailyRate: number,
-): number {
-  if (outstandingByInterestDay.length === 0) return 0;
-  const factor = overdraftDailyFactor(monthlyRate, iofDailyRate);
-  let compounded = 0;
-  let previousPrincipal = 0;
-  for (const principal of outstandingByInterestDay) {
-    const draw = principal - previousPrincipal;
-    compounded = (compounded + draw) * factor;
-    previousPrincipal = principal;
-  }
-  const accrued = compounded - previousPrincipal;
-  return Math.max(0, Number(accrued.toFixed(2)));
-}
-
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function addDays(date: string, amount: number): string {

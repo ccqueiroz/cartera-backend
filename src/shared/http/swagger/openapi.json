@@ -2834,7 +2834,8 @@
               "INVOICE",
               "YIELD",
               "ADJUST",
-              "OVERDRAFT_INTEREST"
+              "OVERDRAFT_INTEREST",
+              "OVERDRAFT_IOF"
             ],
             "type": "string"
           },

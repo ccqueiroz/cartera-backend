@@ -118,7 +118,7 @@ describe('AdjustBalanceUseCase', () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it('deposit capitalizes interest before the principal and closes the episode', async () => {
+  it('[JCE-06] deposit records OVERDRAFT_INTEREST 48.81 and then OVERDRAFT_IOF 5.03 before the credit of 1200, on the date and time of the credit, and closes the episode at 146.16', async () => {
     const repository = new InMemoryWalletRepository();
     const ids = makeIds();
     const id = await seedWallet(repository, ids, { overdraftMonthlyRate: 0.1 });
@@ -151,14 +151,30 @@ describe('AdjustBalanceUseCase', () => {
       occurredAt: '2026-06-16',
     });
 
-    const interest = result.movements.find(
-      (m) => m.refType === 'OVERDRAFT_INTEREST',
-    );
-    expect(interest).toBeDefined();
-    expect(interest?.direction).toBe('DEBIT');
-    expect(interest?.amount).toBeCloseTo(53.84, 2);
-    expect(result.wallet.balance).toBeCloseTo(146.16, 2);
-    expect(result.wallet.overdraft?.since ?? null).toBeNull();
+    const atCredit = {
+      id: expect.any(String),
+      walletId: id,
+      refId: null,
+      occurredAt: '2026-06-16',
+      createdAt: '2026-06-16T12:00:00.000Z',
+    };
+    expect(result.movements).toStrictEqual([
+      {
+        ...atCredit,
+        direction: 'DEBIT',
+        amount: 48.81,
+        refType: 'OVERDRAFT_INTEREST',
+      },
+      {
+        ...atCredit,
+        direction: 'DEBIT',
+        amount: 5.03,
+        refType: 'OVERDRAFT_IOF',
+      },
+      { ...atCredit, direction: 'CREDIT', amount: 1200, refType: 'ADJUST' },
+    ]);
+    expect(result.wallet.balance).toBe(146.16);
+    expect(result.wallet.overdraft?.since).toBeNull();
   });
 
   it.each([

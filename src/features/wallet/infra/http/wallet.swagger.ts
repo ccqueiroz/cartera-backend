@@ -54,6 +54,7 @@
  *             - YIELD
  *             - ADJUST
  *             - OVERDRAFT_INTEREST
+ *             - OVERDRAFT_IOF
  *         refId: { type: string, nullable: true }
  *         occurredAt: { type: string }
  *         createdAt: { type: string }
