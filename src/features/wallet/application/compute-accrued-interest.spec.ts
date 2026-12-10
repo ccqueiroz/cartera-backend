@@ -135,4 +135,43 @@ describe('computeAccruedInterest', () => {
       accrue(-443.13, '2026-11-07', 0, movements, '2026-12-08'),
     ).toStrictEqual({ interest: 1.14, iof: 0.04 });
   });
+
+  it('[JCE-04] [T6-M6] takes a charge of interest alone as the last charge, like the ones written before OVERDRAFT_IOF existed: 43.13 charged with the Dec 7 credit of 100 leave the base of 443.13, and the Dec 8 reading gives interest 1.14 and IOF 0.04', () => {
+    const movements = [
+      WITHDRAWAL_OF_500_ON_NOV_7,
+      debit(43.13, '2026-12-07', '10:00', 'OVERDRAFT_INTEREST'),
+      credit(100, '2026-12-07', '10:00'),
+    ];
+
+    expect(
+      accrue(-443.13, '2026-11-07', 0, movements, '2026-12-08'),
+    ).toStrictEqual({ interest: 1.14, iof: 0.04 });
+  });
+
+  it('[JCE-04] [T6-M7] leaves out the charges from before since: after the Dec 7 credit of 600 closed the first episode, a withdrawal of 100 on Dec 10 opens another and one of 100 dated back to Dec 8 leaves 43.13 owed before it, so the Dec 12 reading measures the first rise against 0 and gives interest 0.74 and IOF 0.57 (0.38% over the whole 143.13)', () => {
+    const movements = [
+      WITHDRAWAL_OF_500_ON_NOV_7,
+      debit(40, '2026-12-07', '10:00', 'OVERDRAFT_INTEREST'),
+      debit(3.13, '2026-12-07', '10:00', 'OVERDRAFT_IOF'),
+      credit(600, '2026-12-07', '10:00'),
+      debit(100, '2026-12-08', '12:00'),
+      debit(100, '2026-12-10', '12:00'),
+    ];
+
+    expect(
+      accrue(-143.13, '2026-12-10', 0, movements, '2026-12-12'),
+    ).toStrictEqual({ interest: 0.74, iof: 0.57 });
+  });
+
+  it('[JCE-04] [T6-M9] counts 0 on the day of the last charge when the balance owed ends it below the base: a second credit of 50 on Dec 7, entered after the charges that left 443.13, leaves 393.13, and the Dec 8 reading gives interest 1.01 and IOF 0.03, one day over 393.13', () => {
+    const movements = [
+      WITHDRAWAL_OF_500_ON_NOV_7,
+      ...PARTIAL_CREDIT_ON_DEC_7,
+      credit(50, '2026-12-07', '11:00'),
+    ];
+
+    expect(
+      accrue(-393.13, '2026-11-07', 0, movements, '2026-12-08'),
+    ).toStrictEqual({ interest: 1.01, iof: 0.03 });
+  });
 });

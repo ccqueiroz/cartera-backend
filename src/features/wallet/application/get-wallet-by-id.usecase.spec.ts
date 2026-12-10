@@ -123,4 +123,32 @@ describe('GetWalletByIdUseCase on the Sao Paulo civil day', () => {
       43.13, 543.13,
     ]);
   });
+
+  it('[JCE-05] [T6-M11] rounds the sum of the interest and the IOF in cents: 500 owed since Nov 7 at 8% a month, read on the Sao Paulo Nov 8, give 1.28 + 1.94 = 3.22 and 503.22, never the float 3.2199999999999998', async () => {
+    const repository = new InMemoryWalletRepository();
+    let counter = 0;
+    const ids = () => `id-${++counter}`;
+    const { wallet } = await CreateWalletUseCase.create(
+      repository,
+      ids,
+      () => '2026-11-07T12:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      name: 'Itau',
+      balance: -500,
+      hasOverdraft: true,
+      overdraftLimit: 1000,
+      overdraftMonthlyRate: 0.08,
+    });
+
+    const result = await GetWalletByIdUseCase.create(
+      repository,
+      gateway,
+      () => '2026-11-09T01:00:00.000Z',
+    ).execute({ userId: 'u1', id: wallet.id });
+
+    expect([result.accruedInterest, result.amountToPay]).toStrictEqual([
+      3.22, 503.22,
+    ]);
+  });
 });
