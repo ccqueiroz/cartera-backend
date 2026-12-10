@@ -115,6 +115,7 @@ function main(): void {
     });
   const coreFinanceWalletGateway = CoreFinanceWalletGatewayAdapter.create(
     wallet.internal.wallets,
+    wallet.internal.creditWallet,
   );
   const bills = makeBillsModule({
     authMiddleware,

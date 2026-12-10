@@ -1,4 +1,3 @@
-import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { collectBalanceWarnings } from '@/shared/kernel/value-objects/balance-warnings';
 import { EntityNotFoundError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
@@ -54,7 +53,6 @@ export class SettleReceivableUseCase {
   public async execute(
     input: SettleReceivableInput,
   ): Promise<SettleReceivableResult> {
-    const amount = Money.create(input.paidAmount);
     const createdAt = this.now();
 
     const { root, wallet } = await this.atomicRunner.run(async (ctx) => {
@@ -76,8 +74,6 @@ export class SettleReceivableUseCase {
         paymentMethodDescriptionEnum: input.paymentMethodDescriptionEnum,
       });
 
-      wallet.credit(amount, createdAt);
-      wallet.closeOverdraftEpisode();
       const movement: WalletMovementSpec = {
         id: this.generateId(),
         userId: input.userId,
@@ -89,7 +85,7 @@ export class SettleReceivableUseCase {
         occurredAt: input.paymentDate,
         createdAt,
       };
-      await this.walletGateway.saveWalletTx(ctx, wallet, [movement]);
+      await this.walletGateway.creditWalletTx(ctx, wallet, [movement]);
       return { root: settledRoot, wallet };
     });
 

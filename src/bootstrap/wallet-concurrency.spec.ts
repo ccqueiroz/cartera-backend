@@ -23,6 +23,8 @@ beforeEach(() => firestoreEmulator.clear());
 afterAll(() => db.terminate());
 
 const userId = 'u1';
+/** The settles of bills here only debit, so the wallet credit is never called. */
+const creditWallet = { execute: jest.fn() };
 
 /**
  * Opens each transaction only after both settles asked for one, so a wallet read made before
@@ -67,7 +69,7 @@ describe('wallet concurrency across features (emulator)', () => {
     let sequence = 0;
     const settle = SettleBillUseCase.create(
       engine,
-      CoreFinanceWalletGatewayAdapter.create(wallets),
+      CoreFinanceWalletGatewayAdapter.create(wallets, creditWallet),
       runnerOpeningTogether(),
       () => `mov-${++sequence}`,
       () => '2026-06-05T00:00:00.000Z',
@@ -146,7 +148,7 @@ describe('wallet concurrency across features (emulator)', () => {
     });
     const settling = SettleBillUseCase.create(
       engine,
-      CoreFinanceWalletGatewayAdapter.create(wallets),
+      CoreFinanceWalletGatewayAdapter.create(wallets, creditWallet),
       {
         run: async <T>(
           work: (ctx: AtomicContext) => Promise<T>,

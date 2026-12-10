@@ -39,6 +39,22 @@ import { ErrorCode } from '@/shared/kernel/errors/error-code';
 const userId = 'user-1';
 /** The movement `createdAt` as the `updatedAt` of the credit. */
 const CREDIT_DATES = { updatedAt: '2026-06-05T00:00:00.000Z' };
+/** The movement a coordinator sends to `creditWalletTx` for a credit received on 2026-06-05. */
+const creditOf = (
+  amount: number,
+  refId: string,
+  id = 'mov-1',
+): WalletMovementSpec => ({
+  id,
+  userId,
+  walletId: 'w1',
+  direction: 'CREDIT',
+  amount,
+  refType: 'SETTLEMENT',
+  refId,
+  occurredAt: '2026-06-05',
+  createdAt: '2026-06-05T00:00:00.000Z',
+});
 
 const categoryGateway: CategoryGateway = { resolve: async () => null };
 const paymentMethodGateway: PaymentMethodGateway = {
@@ -112,6 +128,11 @@ class SeededReversalWalletGateway implements WalletGateway {
   ): Promise<void> {
     this.balance = wallet.balance.value;
     this.movements.push(...movements);
+  }
+
+  /** The reversal of a receivable only debits. */
+  public async creditWalletTx(): Promise<void> {
+    throw new Error('a receivable reversal never credits the wallet');
   }
 }
 
@@ -189,9 +210,9 @@ describe('SettleReceivableUseCase', () => {
     expect(wallet.movements).toHaveLength(0);
   });
 
-  it('[CDC-07] a settlement loads and saves the wallet with the run context and the input owner, and answers with its balance and warnings', async () => {
+  it('[CDC-07] [JCE-08] a settlement of 600 on -500 credits the wallet once through creditWalletTx with the run context and the movement of the input owner, and answers 56.87 after the 43.13 charge with no warning', async () => {
     const engine = buildEngine();
-    const wallet = new FakeWalletGateway('w1', -50, 5);
+    const wallet = new FakeWalletGateway('w1', -500, 5, 43.13);
     const ctx = { txn: {} } as AtomicContext;
     const runner = {
       run: async <T>(work: (c: AtomicContext) => Promise<T>): Promise<T> =>
@@ -199,6 +220,7 @@ describe('SettleReceivableUseCase', () => {
     } as AtomicRunner;
     const load = jest.spyOn(wallet, 'loadWalletTx');
     const save = jest.spyOn(wallet, 'saveWalletTx');
+    const credit = jest.spyOn(wallet, 'creditWalletTx');
     const settle = SettleReceivableUseCase.create(
       engine,
       wallet,
@@ -206,25 +228,25 @@ describe('SettleReceivableUseCase', () => {
       () => 'mov-1',
       () => '2026-06-05T00:00:00.000Z',
     );
-    const leafId = await createReceivableLeaf(engine, 30);
+    const leafId = await createReceivableLeaf(engine, 600);
 
     const result = await settle.execute({
       id: leafId,
       userId,
       walletId: 'w1',
-      paidAmount: 30,
+      paidAmount: 600,
       paymentDate: '2026-06-05',
       paymentMethodDescriptionEnum: 'PIX',
     });
 
     expect(load).toHaveBeenCalledWith(ctx, 'w1', userId);
     expect(load.mock.calls[0][0]).toBe(ctx);
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(credit.mock.calls[0][0]).toBe(ctx);
+    expect(credit.mock.calls[0][2]).toStrictEqual([creditOf(600, leafId)]);
     expect(save.mock.calls[0][0]).toBe(ctx);
-    expect(result.wallet).toEqual({ id: 'w1', balance: -20 });
-    expect(result.warnings).toEqual([
-      'BALANCE_NEGATIVE',
-      'OVERDRAFT_LIMIT_EXCEEDED',
-    ]);
+    expect(result.wallet).toEqual({ id: 'w1', balance: 56.87 });
+    expect(result.warnings).toEqual([]);
   });
 });
 
@@ -442,7 +464,8 @@ describe('GlobalSettleReceivableUseCase', () => {
 
   it('[CDC-07] a plan already settled writes nothing and answers with the wallet it read and its warnings', async () => {
     const engine = buildEngine();
-    const wallet = new FakeWalletGateway('w1', -10);
+    const wallet = new FakeWalletGateway('w1', -10, 0, 43.13);
+    const credit = jest.spyOn(wallet, 'creditWalletTx');
     const global = GlobalSettleReceivableUseCase.create(
       engine,
       wallet,
@@ -469,6 +492,7 @@ describe('GlobalSettleReceivableUseCase', () => {
 
     const result = await global.execute(input);
 
+    expect(credit).not.toHaveBeenCalled();
     expect(wallet.movements).toHaveLength(0);
     expect(wallet.savedDates).toEqual({});
     expect(result.wallet).toEqual({ id: 'w1', balance: -10 });
@@ -497,9 +521,9 @@ describe('GlobalSettleReceivableUseCase', () => {
     expect(wallet.movements).toHaveLength(0);
   });
 
-  it('[CDC-07] a global settlement loads and saves the wallet with the run context and the input owner, and answers with its balance and warnings', async () => {
+  it('[CDC-07] [JCE-08] a global settlement of 200 and 300 on -500 credits the wallet once through creditWalletTx with the run context and one movement of the input owner per leaf, and answers -43.13 after the 43.13 charge with its warnings', async () => {
     const engine = buildEngine();
-    const wallet = new FakeWalletGateway('w1', -50, 5);
+    const wallet = new FakeWalletGateway('w1', -500, 5, 43.13);
     const ctx = { txn: {} } as AtomicContext;
     const runner = {
       run: async <T>(work: (c: AtomicContext) => Promise<T>): Promise<T> =>
@@ -507,6 +531,7 @@ describe('GlobalSettleReceivableUseCase', () => {
     } as AtomicRunner;
     const load = jest.spyOn(wallet, 'loadWalletTx');
     const save = jest.spyOn(wallet, 'saveWalletTx');
+    const credit = jest.spyOn(wallet, 'creditWalletTx');
     const global = GlobalSettleReceivableUseCase.create(
       engine,
       wallet,
@@ -518,9 +543,12 @@ describe('GlobalSettleReceivableUseCase', () => {
       userId,
       personId: userId,
       type: TransactionTypeEnum.RECEIVABLES,
-      amount: 30,
+      amount: 500,
       dueDate: '2026-06-10',
-      installments: [{ amount: 30, dueDate: '2026-06-10' }],
+      installments: [
+        { amount: 200, dueDate: '2026-06-10' },
+        { amount: 300, dueDate: '2026-07-10' },
+      ],
     });
 
     const result = await global.execute({
@@ -533,8 +561,14 @@ describe('GlobalSettleReceivableUseCase', () => {
 
     expect(load).toHaveBeenCalledWith(ctx, 'w1', userId);
     expect(load.mock.calls[0][0]).toBe(ctx);
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(credit.mock.calls[0][0]).toBe(ctx);
+    expect(credit.mock.calls[0][2]).toStrictEqual([
+      creditOf(200, plan.children[0].id),
+      creditOf(300, plan.children[1].id),
+    ]);
     expect(save.mock.calls[0][0]).toBe(ctx);
-    expect(result.wallet).toEqual({ id: 'w1', balance: -20 });
+    expect(result.wallet).toEqual({ id: 'w1', balance: -43.13 });
     expect(result.warnings).toEqual([
       'BALANCE_NEGATIVE',
       'OVERDRAFT_LIMIT_EXCEEDED',
@@ -679,8 +713,8 @@ describe('CreateSingleReceivableUseCase', () => {
     expect(wallet.movements).toHaveLength(0);
   });
 
-  it('[CDC-07] a born-received receivable loads and saves the wallet with the run context and the input owner, and answers with its balance and warnings', async () => {
-    const wallet = new FakeWalletGateway('w1', -50, 5);
+  it('[CDC-07] [JCE-08] a born-received receivable of 500 on -500 credits the wallet once through creditWalletTx with the run context and the movement of the input owner, and answers -43.13 after the 43.13 charge with its warnings', async () => {
+    const wallet = new FakeWalletGateway('w1', -500, 5, 43.13);
     const ctx = { txn: {} } as AtomicContext;
     const runner = {
       run: async <T>(work: (c: AtomicContext) => Promise<T>): Promise<T> =>
@@ -688,6 +722,7 @@ describe('CreateSingleReceivableUseCase', () => {
     } as AtomicRunner;
     const load = jest.spyOn(wallet, 'loadWalletTx');
     const save = jest.spyOn(wallet, 'saveWalletTx');
+    const credit = jest.spyOn(wallet, 'creditWalletTx');
     const uc = CreateSingleReceivableUseCase.create(
       buildEngine(),
       wallet,
@@ -698,7 +733,7 @@ describe('CreateSingleReceivableUseCase', () => {
 
     const result = await uc.execute({
       userId,
-      amount: 30,
+      amount: 500,
       dueDate: '2026-06-10',
       paymentMethodDescriptionEnum: 'PIX',
       paidAt: '2026-06-05',
@@ -707,8 +742,13 @@ describe('CreateSingleReceivableUseCase', () => {
 
     expect(load).toHaveBeenCalledWith(ctx, 'w1', userId);
     expect(load.mock.calls[0][0]).toBe(ctx);
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(credit.mock.calls[0][0]).toBe(ctx);
+    expect(credit.mock.calls[0][2]).toStrictEqual([
+      creditOf(500, result.root.id),
+    ]);
     expect(save.mock.calls[0][0]).toBe(ctx);
-    expect(result.wallet).toEqual({ id: 'w1', balance: -20 });
+    expect(result.wallet).toEqual({ id: 'w1', balance: -43.13 });
     expect(result.warnings).toEqual([
       'BALANCE_NEGATIVE',
       'OVERDRAFT_LIMIT_EXCEEDED',
@@ -822,8 +862,8 @@ describe('CreateInstallmentReceivableUseCase', () => {
     expect(wallet.movements).toHaveLength(0);
   });
 
-  it('[CDC-07] a received down payment loads and saves the wallet with the run context and the input owner, and answers with its balance and warnings', async () => {
-    const wallet = new FakeWalletGateway('w1', -30, 5);
+  it('[CDC-07] [JCE-08] a received down payment of 500 on -500 credits the wallet once through creditWalletTx with the run context and the movement of the input owner, and answers -43.13 after the 43.13 charge with its warnings', async () => {
+    const wallet = new FakeWalletGateway('w1', -500, 5, 43.13);
     const ctx = { txn: {} } as AtomicContext;
     const runner = {
       run: async <T>(work: (c: AtomicContext) => Promise<T>): Promise<T> =>
@@ -831,8 +871,10 @@ describe('CreateInstallmentReceivableUseCase', () => {
     } as AtomicRunner;
     const load = jest.spyOn(wallet, 'loadWalletTx');
     const save = jest.spyOn(wallet, 'saveWalletTx');
+    const credit = jest.spyOn(wallet, 'creditWalletTx');
+    const engine = buildEngine();
     const uc = CreateInstallmentReceivableUseCase.create(
-      buildEngine(),
+      engine,
       wallet,
       runner,
       () => 'mov-e',
@@ -841,21 +883,30 @@ describe('CreateInstallmentReceivableUseCase', () => {
 
     const result = await uc.execute({
       userId,
-      amount: 50,
+      amount: 540,
       dueDate: '2026-06-10',
       installments: [{ amount: 40, dueDate: '2026-07-10' }],
       entry: {
-        amount: 10,
+        amount: 500,
         paymentDate: '2026-06-05',
         paymentMethodDescriptionEnum: 'PIX',
         walletId: 'w1',
       },
     });
 
+    const { children } = await engine.getById.execute(result.root.id, userId);
+    const entry = children.find((leaf) => leaf.firstInstallment) as {
+      id: string;
+    };
     expect(load).toHaveBeenCalledWith(ctx, 'w1', userId);
     expect(load.mock.calls[0][0]).toBe(ctx);
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(credit.mock.calls[0][0]).toBe(ctx);
+    expect(credit.mock.calls[0][2]).toStrictEqual([
+      creditOf(500, entry.id, 'mov-e'),
+    ]);
     expect(save.mock.calls[0][0]).toBe(ctx);
-    expect(result.wallet).toEqual({ id: 'w1', balance: -20 });
+    expect(result.wallet).toEqual({ id: 'w1', balance: -43.13 });
     expect(result.warnings).toEqual([
       'BALANCE_NEGATIVE',
       'OVERDRAFT_LIMIT_EXCEEDED',

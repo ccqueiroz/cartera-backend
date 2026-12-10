@@ -1,4 +1,3 @@
-import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { collectBalanceWarnings } from '@/shared/kernel/value-objects/balance-warnings';
 import { EntityNotFoundError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
@@ -88,13 +87,6 @@ export class GlobalSettleReceivableUseCase {
       );
       if (result.settledAmounts.length === 0) return wallet;
 
-      const total = result.settledAmounts.reduce(
-        (acc, a) => acc.add(Money.create(a.paidAmount)),
-        Money.create(0),
-      );
-      wallet.credit(total, createdAt);
-      wallet.closeOverdraftEpisode();
-
       const movements: WalletMovementSpec[] = result.settledAmounts.map(
         (a) => ({
           id: this.generateId(),
@@ -108,7 +100,7 @@ export class GlobalSettleReceivableUseCase {
           createdAt,
         }),
       );
-      await this.walletGateway.saveWalletTx(ctx, wallet, movements);
+      await this.walletGateway.creditWalletTx(ctx, wallet, movements);
       return wallet;
     });
 
