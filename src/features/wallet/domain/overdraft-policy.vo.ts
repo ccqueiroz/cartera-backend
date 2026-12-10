@@ -87,11 +87,6 @@ export class OverdraftPolicy {
     this._since = null;
   }
 
-  /** Reinicia o relógio após capitalizar (os juros viraram principal). */
-  public restartEpisode(occurredAt: string): void {
-    this._since = occurredAt;
-  }
-
   public toPersistence(): OverdraftPolicyPersistence {
     return {
       limit: this._limit.value,

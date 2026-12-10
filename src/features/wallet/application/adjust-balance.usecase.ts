@@ -13,7 +13,7 @@ import {
   WalletRepository,
 } from '@/features/wallet/domain/ports/wallet.repository.port';
 import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
-import { computeAccruedInterest } from '@/features/wallet/application/compute-accrued-interest';
+import { CreditWalletUseCase } from '@/features/wallet/application/credit-wallet.usecase';
 import {
   collectBalanceWarnings,
   WalletWarning,
@@ -48,7 +48,7 @@ export interface AdjustBalanceResult {
 export class AdjustBalanceUseCase {
   private constructor(
     private readonly repository: WalletRepository,
-    private readonly indicatorGateway: FinancialIndicatorGateway,
+    private readonly credit: CreditWalletUseCase,
     private readonly generateId: () => string,
     private readonly now: () => string,
   ) {}
@@ -61,7 +61,7 @@ export class AdjustBalanceUseCase {
   ): AdjustBalanceUseCase {
     return new AdjustBalanceUseCase(
       repository,
-      indicatorGateway,
+      CreditWalletUseCase.create(repository, indicatorGateway, generateId),
       generateId,
       now,
     );
@@ -100,8 +100,9 @@ export class AdjustBalanceUseCase {
         }),
       );
     } else {
-      await this.capitalizeInterest(wallet, movements, occurredAt, timestamp);
-      wallet.credit(amount, timestamp);
+      movements.push(
+        ...(await this.credit.execute(wallet, amount, occurredAt, timestamp)),
+      );
       movements.push(
         this.movement(wallet, {
           direction: WalletMovementDirectionEnum.CREDIT,
@@ -111,7 +112,6 @@ export class AdjustBalanceUseCase {
           timestamp,
         }),
       );
-      if (!wallet.balance.isNegative()) wallet.closeOverdraftEpisode();
     }
 
     return {
@@ -125,50 +125,6 @@ export class AdjustBalanceUseCase {
         }),
       },
     };
-  }
-
-  /** Juros antes do principal (W14): capitaliza o acumulado como movimento interno e reinicia o relógio do episódio. */
-  private async capitalizeInterest(
-    wallet: Wallet,
-    movements: WalletMovement[],
-    occurredAt: string,
-    timestamp: string,
-  ): Promise<void> {
-    if (wallet.overdraftSince === null) return;
-    const existing = await this.repository.listMovements(
-      wallet.id,
-      wallet.userId,
-    );
-    const iofRates = await this.indicatorGateway.getActiveIofRates();
-    const charges = computeAccruedInterest({
-      wallet,
-      movements: existing,
-      today: occurredAt,
-      iofRates,
-    });
-    const pending = [
-      {
-        value: charges.interest,
-        refType: WalletMovementRefTypeEnum.OVERDRAFT_INTEREST,
-      },
-      { value: charges.iof, refType: WalletMovementRefTypeEnum.OVERDRAFT_IOF },
-    ].filter((charge) => charge.value > 0);
-    if (pending.length === 0) return;
-
-    for (const charge of pending) {
-      const amount = Money.create(charge.value);
-      wallet.debit(amount, occurredAt, timestamp);
-      movements.push(
-        this.movement(wallet, {
-          direction: WalletMovementDirectionEnum.DEBIT,
-          amount,
-          refType: charge.refType,
-          occurredAt,
-          timestamp,
-        }),
-      );
-    }
-    wallet.restartOverdraftEpisode(occurredAt);
   }
 
   private movement(

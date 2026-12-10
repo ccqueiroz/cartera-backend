@@ -187,16 +187,6 @@ export class Wallet {
       this.props.overdraft.closeEpisode();
   }
 
-  /**
-   * Reinicia o relógio do episódio após capitalizar juros: os juros viraram
-   * principal, então o accrual seguinte conta a partir de `occurredAt` (evita
-   * recontar os juros já capitalizados no replay).
-   */
-  public restartOverdraftEpisode(occurredAt: string): void {
-    if (this.props.overdraft !== null && this.props.balance.isNegative())
-      this.props.overdraft.restartEpisode(occurredAt);
-  }
-
   public softDelete(deletedAt: string): void {
     this.props.deletedAt = deletedAt;
     this.props.updatedAt = deletedAt;
