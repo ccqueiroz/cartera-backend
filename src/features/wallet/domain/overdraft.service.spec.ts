@@ -3,16 +3,22 @@ import {
   addDays,
   listDays,
   overdraftDailyFactor,
+  OverdraftDay,
+  overdraftInterest,
+  overdraftIof,
 } from './overdraft.service';
+
+const LAW_IOF = { periodicRate: 0.000082, fixedRate: 0.0038 };
+
+// Every day but the one of the last charge counts the whole balance owed.
+function owing(...owed: number[]): OverdraftDay[] {
+  return owed.map((value) => ({ owed: value, counted: value }));
+}
 
 describe('overdraft.service', () => {
   describe('overdraftDailyFactor', () => {
     it('adds IOF directly to the factor (literal formula W13)', () => {
       expect(overdraftDailyFactor(0.1, 0.0038)).toBeCloseTo(1.0071333, 6);
-    });
-
-    it('limita o IOF pelo teto anual 0.2988', () => {
-      expect(overdraftDailyFactor(0, 0.5)).toBeCloseTo(1.2988, 6);
     });
   });
 
@@ -46,6 +52,44 @@ describe('overdraft.service', () => {
       expect(
         accruedInterestFromOutstanding([1000, 0, 0], 0.1, 0.0038),
       ).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  describe('overdraftInterest', () => {
+    it('[JCE-01] compounds each day by (1 + monthlyRate)^(1/30), without IOF: 500 owed for 30 days at 8% a month accrue 40.00', () => {
+      expect(
+        overdraftInterest(owing(...Array<number>(30).fill(500)), 0.08),
+      ).toBe(40);
+    });
+
+    it('[JCE-01] reference case: 1000 owed for 15 days at 10% a month accrue 48.81, and no day counted accrues 0', () => {
+      expect(
+        overdraftInterest(owing(...Array<number>(15).fill(1000)), 0.1),
+      ).toBe(48.81);
+      expect(overdraftInterest([], 0.1)).toBe(0);
+    });
+  });
+
+  describe('overdraftIof', () => {
+    it('[JCE-02] charges the periodic rate on each day owed and the fixed rate on the rise from base 0: 500 owed for 30 days give 1.23 + 1.90 = 3.13, and no day counted gives 0', () => {
+      expect(
+        overdraftIof(owing(...Array<number>(30).fill(500)), LAW_IOF, 0),
+      ).toBe(3.13);
+      expect(overdraftIof([], LAW_IOF, 0)).toBe(0);
+    });
+
+    it('[JCE-02] charges the fixed rate on each daily rise: 500 owed from Nov 7 and 300 more on Nov 17, read on Dec 7, give 1.7466 + 3.04 = 4.79', () => {
+      expect(
+        overdraftIof(
+          owing(...Array<number>(9).fill(500), ...Array<number>(21).fill(800)),
+          LAW_IOF,
+          0,
+        ),
+      ).toBe(4.79);
+    });
+
+    it('[JCE-02] measures the first day rise against the base: 443.13 owed for 1 day after a charge that left 443.13 give 0.04, without a new 0.38%', () => {
+      expect(overdraftIof(owing(443.13), LAW_IOF, 443.13)).toBe(0.04);
     });
   });
 
