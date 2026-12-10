@@ -6,7 +6,7 @@ import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financ
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
 import { PaginationParams, SortOrder } from '@/shared/query/page';
 
-const iofRates = { periodicRate: 0.000082, fixedRate: 0.003718 };
+const iofRates = { periodicRate: 0.000082, fixedRate: 0.0038 };
 const gateway: FinancialIndicatorGateway = {
   getActiveIofRates: async () => iofRates,
 };
@@ -107,8 +107,8 @@ describe('ListWalletsUseCase on the Sao Paulo civil day', () => {
       ids,
       () => '2026-10-28T12:00:00.000Z',
     );
-    // 1000 owed since 2026-10-28 at 30% a month and no IOF compound at 1% a day:
-    // 3 interest days up to 2026-10-31 give 30.30, and 4 days up to 2026-11-01 would give 40.60.
+    // 1000 owed since 2026-10-28 at 30% a month and no IOF compound at 1.3^(1/30) a day:
+    // 3 interest days up to 2026-10-31 give 26.58, and 4 days up to 2026-11-01 would give 35.60.
     await create.execute({
       userId: 'u1',
       name: 'Itau',
@@ -134,8 +134,39 @@ describe('ListWalletsUseCase on the Sao Paulo civil day', () => {
     expect(
       page.content.map(({ name, accruedInterest }) => [name, accruedInterest]),
     ).toStrictEqual([
-      ['Itau', 30.3],
+      ['Itau', 26.58],
       ['Inter', 0],
     ]);
+  });
+
+  it('[JCE-05] sums the overdraft interest and the IOF in accruedInterest and amountToPay of each wallet: 500 owed since Nov 7 at 8% a month, read on the Sao Paulo Dec 7, give 40.00 + 3.13 = 43.13 and 543.13', async () => {
+    const repository = new InMemoryWalletRepository();
+    let counter = 0;
+    const ids = () => `id-${++counter}`;
+    await CreateWalletUseCase.create(
+      repository,
+      ids,
+      () => '2026-11-07T12:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      name: 'Itau',
+      balance: -500,
+      hasOverdraft: true,
+      overdraftLimit: 1000,
+      overdraftMonthlyRate: 0.08,
+    });
+
+    const page = await ListWalletsUseCase.create(
+      repository,
+      gateway,
+      () => '2026-12-08T01:00:00.000Z',
+    ).execute({ userId: 'u1' });
+
+    expect(
+      page.content.map(({ accruedInterest, amountToPay }) => [
+        accruedInterest,
+        amountToPay,
+      ]),
+    ).toStrictEqual([[43.13, 543.13]]);
   });
 });
