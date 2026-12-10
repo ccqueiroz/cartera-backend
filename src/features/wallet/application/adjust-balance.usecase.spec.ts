@@ -177,6 +177,53 @@ describe('AdjustBalanceUseCase', () => {
     expect(result.wallet.overdraft?.since).toBeNull();
   });
 
+  it('[JCE-06] [T7-M4] deposit at a monthly rate of 0 records only OVERDRAFT_IOF 3.13 before the credit of 600, with no zero interest charge, and closes the episode at 96.87', async () => {
+    const repository = new InMemoryWalletRepository();
+    const ids = makeIds();
+    const id = await seedWallet(repository, ids, {
+      overdraftLimit: 1000,
+      overdraftMonthlyRate: 0,
+    });
+    await AdjustBalanceUseCase.create(
+      repository,
+      gateway,
+      ids,
+      () => '2026-11-07T12:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      id,
+      operation: WalletAdjustOperation.WITHDRAW,
+      amount: 500,
+      occurredAt: '2026-11-07',
+    });
+
+    const result = await AdjustBalanceUseCase.create(
+      repository,
+      gateway,
+      ids,
+      () => '2026-12-07T12:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      id,
+      operation: WalletAdjustOperation.DEPOSIT,
+      amount: 600,
+      occurredAt: '2026-12-07',
+    });
+
+    expect(
+      result.movements.map(({ direction, amount, refType }) => ({
+        direction,
+        amount,
+        refType,
+      })),
+    ).toStrictEqual([
+      { direction: 'DEBIT', amount: 3.13, refType: 'OVERDRAFT_IOF' },
+      { direction: 'CREDIT', amount: 600, refType: 'ADJUST' },
+    ]);
+    expect(result.wallet.balance).toBe(96.87);
+    expect(result.wallet.overdraft?.since).toBeNull();
+  });
+
   it.each([
     ['removed', 100, ErrorCode.WALLET_DELETED],
     ['missing', 100, ErrorCode.WALLET_NOT_FOUND],
