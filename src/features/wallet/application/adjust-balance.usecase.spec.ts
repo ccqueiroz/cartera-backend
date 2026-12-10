@@ -284,3 +284,43 @@ describe('AdjustBalanceUseCase on the Sao Paulo civil day', () => {
     ]).toStrictEqual([['2026-10-31'], ['2026-10-31'], ['2026-10-15']]);
   });
 });
+
+describe('AdjustBalanceUseCase with a grace period', () => {
+  it('[JCE-04] a partial deposit of 100 on -1000 since 2026-06-01 with 5 grace days leaves -931.02 and keeps the episode since 2026-06-01, with no restart', async () => {
+    const repository = new InMemoryWalletRepository();
+    const ids = makeIds();
+    const { wallet } = await CreateWalletUseCase.create(
+      repository,
+      ids,
+      () => '2026-06-01T00:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      name: 'Nubank',
+      hasOverdraft: true,
+      overdraftLimit: 100000,
+      overdraftMonthlyRate: 0.08,
+      overdraftGraceDays: 5,
+    });
+    const adjust = (
+      operation: WalletAdjustOperation,
+      amount: number,
+      occurredAt: string,
+    ) =>
+      AdjustBalanceUseCase.create(
+        repository,
+        gateway,
+        ids,
+        () => `${occurredAt}T12:00:00.000Z`,
+      ).execute({ userId: 'u1', id: wallet.id, operation, amount, occurredAt });
+
+    await adjust(WalletAdjustOperation.WITHDRAW, 1000, '2026-06-01');
+    const result = await adjust(
+      WalletAdjustOperation.DEPOSIT,
+      100,
+      '2026-06-16',
+    );
+
+    expect(result.wallet.balance).toBe(-931.02);
+    expect(result.wallet.overdraft?.since).toBe('2026-06-01');
+  });
+});
