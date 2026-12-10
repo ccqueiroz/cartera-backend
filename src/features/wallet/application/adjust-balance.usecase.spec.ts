@@ -15,7 +15,7 @@ function makeIds() {
   return () => `id-${++counter}`;
 }
 
-const iofRates = { periodicRate: 0.000082, fixedRate: 0.003718 };
+const iofRates = { periodicRate: 0.000082, fixedRate: 0.0038 };
 const gateway: FinancialIndicatorGateway = {
   getActiveIofRates: async () => iofRates,
 };
@@ -156,8 +156,8 @@ describe('AdjustBalanceUseCase', () => {
     );
     expect(interest).toBeDefined();
     expect(interest?.direction).toBe('DEBIT');
-    expect(interest?.amount).toBeCloseTo(112.5, 0);
-    expect(result.wallet.balance).toBeCloseTo(87.5, 0);
+    expect(interest?.amount).toBeCloseTo(53.84, 2);
+    expect(result.wallet.balance).toBeCloseTo(146.16, 2);
     expect(result.wallet.overdraft?.since ?? null).toBeNull();
   });
 

@@ -1,10 +1,15 @@
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
 import { WalletMovement } from '@/features/wallet/domain/wallet-movement.entity';
-import { WalletMovementDirectionEnum } from '@/features/wallet/domain/enums/wallet-movement.enums';
 import {
-  accruedInterestFromOutstanding,
+  WalletMovementDirectionEnum,
+  WalletMovementRefTypeEnum,
+} from '@/features/wallet/domain/enums/wallet-movement.enums';
+import {
   addDays,
   listDays,
+  OverdraftDay,
+  overdraftIof,
+  overdraftInterest,
 } from '@/features/wallet/domain/overdraft.service';
 import { IofRates } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 
@@ -14,27 +19,41 @@ function signedDelta(movement: WalletMovement): number {
   return sign * movement.amount.value;
 }
 
+function isCharge(movement: WalletMovement): boolean {
+  return (
+    movement.refType === WalletMovementRefTypeEnum.OVERDRAFT_INTEREST ||
+    movement.refType === WalletMovementRefTypeEnum.OVERDRAFT_IOF
+  );
+}
+
+/** Ordem do mesmo dia pelo `createdAt` (decisão 8): o extrato não ordena o mesmo dia. */
+function isUpTo(movement: WalletMovement, limit: WalletMovement): boolean {
+  if (movement.occurredAt !== limit.occurredAt)
+    return movement.occurredAt < limit.occurredAt;
+  return movement.toPersistence().createdAt <= limit.toPersistence().createdAt;
+}
+
 /**
- * Juros do cheque acumulados em read-time (W14): reconstrói a série diária do
- * saldo devedor desde `overdraftSince` pelo replay dos movimentos e aplica o
- * fator composto. O IOF diário vem do indicador ativo (injetado). Sem episódio
- * aberto ⇒ 0.
+ * Juros e IOF do cheque acumulados em read-time (W14), separados: reconstrói a
+ * série diária do saldo devedor desde `overdraftSince` pelo replay dos
+ * movimentos. O último encargo do episódio (maior `occurredAt` e, no mesmo dia,
+ * maior `createdAt`, porque o extrato não ordena o mesmo dia) dá a base, e o dia
+ * dele conta só o que passa dela, para não recobrar o que já foi capitalizado.
+ * A carência isenta só os juros; o IOF conta desde `since + 1`. Sem episódio
+ * aberto ⇒ 0 nos dois.
  */
 export function computeAccruedInterest(input: {
   wallet: Wallet;
   movements: WalletMovement[];
   today: string;
   iofRates: IofRates;
-}): number {
+}): { interest: number; iof: number } {
   const { wallet, movements, today, iofRates } = input;
   const since = wallet.overdraftSince;
   const config = wallet.overdraftConfig;
-  if (since === null || config === null) return 0;
+  if (since === null || config === null) return { interest: 0, iof: 0 };
 
   const { monthlyRate, graceDays } = config;
-  const firstInterestDay = addDays(since, graceDays + 1);
-  if (today < firstInterestDay) return 0;
-
   const episodeMovements = movements.filter((m) => m.occurredAt >= since);
   const totalEpisodeDelta = episodeMovements.reduce(
     (sum, m) => sum + signedDelta(m),
@@ -43,20 +62,49 @@ export function computeAccruedInterest(input: {
   const balanceBeforeEpisode = Number(
     (wallet.balance.value - totalEpisodeDelta).toFixed(2),
   );
+  const owedAfter = (upToMovements: WalletMovement[]): number =>
+    Math.max(
+      0,
+      -(
+        balanceBeforeEpisode +
+        upToMovements.reduce((sum, m) => sum + signedDelta(m), 0)
+      ),
+    );
 
-  const outstandingByInterestDay = listDays(firstInterestDay, today).map(
-    (day) => {
-      const cumulative = episodeMovements
-        .filter((m) => m.occurredAt <= day)
-        .reduce((sum, m) => sum + signedDelta(m), 0);
-      const endOfDayBalance = balanceBeforeEpisode + cumulative;
-      return Math.max(0, -endOfDayBalance);
-    },
-  );
+  const lastCharge = episodeMovements
+    .filter(isCharge)
+    .reduce<WalletMovement | null>(
+      (last, m) => (last === null || !isUpTo(m, last) ? m : last),
+      null,
+    );
+  const base =
+    lastCharge === null
+      ? 0
+      : owedAfter(episodeMovements.filter((m) => isUpTo(m, lastCharge)));
 
-  return accruedInterestFromOutstanding(
-    outstandingByInterestDay,
-    monthlyRate,
-    iofRates.periodicRate + iofRates.fixedRate,
-  );
+  const episodeDays = (firstDay: string): OverdraftDay[] => {
+    const start =
+      lastCharge !== null && lastCharge.occurredAt >= firstDay
+        ? lastCharge.occurredAt
+        : firstDay;
+    return listDays(start, today).map((day) => {
+      const owed = owedAfter(
+        episodeMovements.filter((m) => m.occurredAt <= day),
+      );
+      const isLastChargeDay =
+        lastCharge !== null && day === lastCharge.occurredAt;
+      return {
+        owed,
+        counted: isLastChargeDay ? Math.max(0, owed - base) : owed,
+      };
+    });
+  };
+
+  return {
+    interest: overdraftInterest(
+      episodeDays(addDays(since, graceDays + 1)),
+      monthlyRate,
+    ),
+    iof: overdraftIof(episodeDays(addDays(since, 1)), iofRates, base),
+  };
 }

@@ -3,6 +3,7 @@ import { WalletRepository } from '@/features/wallet/domain/ports/wallet.reposito
 import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 import { computeAccruedInterest } from '@/features/wallet/application/compute-accrued-interest';
 import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
+import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { applyListParams } from '@/shared/query/apply-list-params';
 import { applyPagination } from '@/shared/query/apply-pagination';
 import { Page, PaginationParams } from '@/shared/query/page';
@@ -46,12 +47,13 @@ export class ListWalletsUseCase {
           wallet.id,
           input.userId,
         );
-        accrued = computeAccruedInterest({
+        const charges = computeAccruedInterest({
           wallet,
           movements,
           today,
           iofRates,
         });
+        accrued = Money.create(charges.interest + charges.iof).value;
       }
       outputs.push(wallet.toOutput(accrued));
     }
