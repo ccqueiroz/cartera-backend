@@ -68,6 +68,12 @@ describe('overdraft.service', () => {
       ).toBe(48.81);
       expect(overdraftInterest([], 0.1)).toBe(0);
     });
+
+    it('[JCE-01] [T2-M4] counts only the rise past the base on the day of the last charge: 300 drawn on Dec 7 after the charge that left 443.13 accrue 0.77 that day', () => {
+      expect(overdraftInterest([{ owed: 743.13, counted: 300 }], 0.08)).toBe(
+        0.77,
+      );
+    });
   });
 
   describe('overdraftIof', () => {
@@ -90,6 +96,25 @@ describe('overdraft.service', () => {
 
     it('[JCE-02] measures the first day rise against the base: 443.13 owed for 1 day after a charge that left 443.13 give 0.04, without a new 0.38%', () => {
       expect(overdraftIof(owing(443.13), LAW_IOF, 443.13)).toBe(0.04);
+    });
+
+    it('[JCE-02] [T2-M9] [T2-M10] charges the day of the last charge only on the rise past the base: 300 drawn on Dec 7 after the charge that left 443.13 give 0.02 + 1.14 = 1.16 that day', () => {
+      expect(
+        overdraftIof([{ owed: 743.13, counted: 300 }], LAW_IOF, 443.13),
+      ).toBe(1.16);
+    });
+
+    it('[JCE-02] [T2-M8] adds no rise when the balance owed falls below the base: a second credit of 50 on Dec 7, with no debit after the charge that left 443.13, leaves 393.13, and the Dec 8 reading gives 0.03', () => {
+      expect(
+        overdraftIof(
+          [
+            { owed: 393.13, counted: 0 },
+            { owed: 393.13, counted: 393.13 },
+          ],
+          LAW_IOF,
+          443.13,
+        ),
+      ).toBe(0.03);
     });
   });
 
