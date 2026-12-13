@@ -248,6 +248,33 @@ describe('SettleReceivableUseCase', () => {
     expect(result.wallet).toEqual({ id: 'w1', balance: 56.87 });
     expect(result.warnings).toEqual([]);
   });
+
+  it('[JCE-08] a settlement with a negative paidAmount on a missing wallet gives MONEY_NEGATIVE before reading the wallet, and writes nothing', async () => {
+    const engine = buildEngine();
+    const wallet = new FakeWalletGateway('w1', 100);
+    const load = jest.spyOn(wallet, 'loadWalletTx');
+    const settle = SettleReceivableUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => 'mov-1',
+      () => '2026-06-05T00:00:00.000Z',
+    );
+    const leafId = await createReceivableLeaf(engine, 30);
+
+    await expect(
+      settle.execute({
+        id: leafId,
+        userId,
+        walletId: 'other',
+        paidAmount: -30,
+        paymentDate: '2026-06-05',
+        paymentMethodDescriptionEnum: 'PIX',
+      }),
+    ).rejects.toMatchObject({ code: ErrorCode.MONEY_NEGATIVE });
+    expect(load).not.toHaveBeenCalled();
+    expect(wallet.movements).toHaveLength(0);
+  });
 });
 
 describe('ReverseReceivableUseCase', () => {

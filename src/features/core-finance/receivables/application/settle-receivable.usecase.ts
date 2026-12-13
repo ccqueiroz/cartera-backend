@@ -1,4 +1,5 @@
 import { collectBalanceWarnings } from '@/shared/kernel/value-objects/balance-warnings';
+import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { EntityNotFoundError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
 import { AtomicRunner } from '@/shared/database/atomic-runner';
@@ -53,6 +54,7 @@ export class SettleReceivableUseCase {
   public async execute(
     input: SettleReceivableInput,
   ): Promise<SettleReceivableResult> {
+    Money.create(input.paidAmount);
     const createdAt = this.now();
 
     const { root, wallet } = await this.atomicRunner.run(async (ctx) => {
