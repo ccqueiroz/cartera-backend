@@ -94,7 +94,10 @@ function main(): void {
     db,
     authMiddleware,
     atomicRunner,
-    walletGateway: TransferWalletGatewayAdapter.create(wallet.internal.wallets),
+    walletGateway: TransferWalletGatewayAdapter.create(
+      wallet.internal.wallets,
+      wallet.internal.creditWallet,
+    ),
     paymentMethodGateway: TransferPaymentMethodGatewayAdapter.create(
       PaymentMethodRepositoryFirestore.create(db),
     ),

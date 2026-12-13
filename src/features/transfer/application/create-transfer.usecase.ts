@@ -126,7 +126,6 @@ export class CreateTransferUseCase {
     });
 
     fromWallet.debit(amount, transferDate, createdAt);
-    toWallet.credit(amount, createdAt);
 
     const [debit, credit]: TransferMovement[] = [
       {
@@ -154,7 +153,7 @@ export class CreateTransferUseCase {
     ];
 
     await this.walletGateway.saveWalletTx(ctx, fromWallet, [debit]);
-    await this.walletGateway.saveWalletTx(ctx, toWallet, [credit]);
+    await this.walletGateway.creditWalletTx(ctx, toWallet, [credit]);
     await this.repository.saveTx(ctx, transfer);
 
     return {
