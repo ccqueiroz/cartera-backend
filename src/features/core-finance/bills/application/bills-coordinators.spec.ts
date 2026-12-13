@@ -252,15 +252,15 @@ describe('ReverseBillUseCase', () => {
     expect(wallet.movements).toHaveLength(1);
   });
 
-  it('[CDC-07] a reversal reads the settlement and loads and saves its wallet with the run context and the input owner, and answers with its balance and warnings', async () => {
+  it('[CDC-07] [JCE-08] the reversal of a bill of 500 paid from 0 reads the settlement and credits its wallet once through creditWalletTx with the run context and the reversal movement of the input owner, and answers -43.13 after the 43.13 charge with its warnings', async () => {
     const engine = buildEngine();
-    const wallet = new FakeWalletGateway('w1', -50, 5);
+    const wallet = new FakeWalletGateway('w1', 0, 5, 43.13);
     const ctx = { txn: {} } as AtomicContext;
     const runner = {
       run: async <T>(work: (c: AtomicContext) => Promise<T>): Promise<T> =>
         work(ctx),
     } as AtomicRunner;
-    const leafId = await createBillLeaf(engine, 30);
+    const leafId = await createBillLeaf(engine, 500);
     await SettleBillUseCase.create(
       engine,
       wallet,
@@ -271,13 +271,14 @@ describe('ReverseBillUseCase', () => {
       id: leafId,
       userId,
       walletId: 'w1',
-      paidAmount: 30,
+      paidAmount: 500,
       paymentDate: '2026-06-05',
       paymentMethodDescriptionEnum: 'PIX',
     });
     const find = jest.spyOn(wallet, 'findLatestSettlementTx');
     const load = jest.spyOn(wallet, 'loadWalletTx');
     const save = jest.spyOn(wallet, 'saveWalletTx');
+    const credit = jest.spyOn(wallet, 'creditWalletTx');
     const reverse = ReverseBillUseCase.create(
       engine,
       wallet,
@@ -292,8 +293,24 @@ describe('ReverseBillUseCase', () => {
     expect(find.mock.calls[0][0]).toBe(ctx);
     expect(load).toHaveBeenCalledWith(ctx, 'w1', userId);
     expect(load.mock.calls[0][0]).toBe(ctx);
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(credit.mock.calls[0][0]).toBe(ctx);
+    // 2026-06-06T00:00Z is still 2026-06-05 in Sao Paulo.
+    expect(credit.mock.calls[0][2]).toStrictEqual([
+      {
+        id: 'mov-2',
+        userId,
+        walletId: 'w1',
+        direction: 'CREDIT',
+        amount: 500,
+        refType: 'SETTLEMENT_REVERSAL',
+        refId: leafId,
+        occurredAt: '2026-06-05',
+        createdAt: '2026-06-06T00:00:00.000Z',
+      },
+    ]);
     expect(save.mock.calls[0][0]).toBe(ctx);
-    expect(result.wallet).toEqual({ id: 'w1', balance: -50 });
+    expect(result.wallet).toEqual({ id: 'w1', balance: -43.13 });
     expect(result.warnings).toEqual([
       'BALANCE_NEGATIVE',
       'OVERDRAFT_LIMIT_EXCEEDED',

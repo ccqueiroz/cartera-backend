@@ -31,10 +31,6 @@ export class TestWallet implements SettlementWallet {
     this.updatedAt = updatedAt;
   }
 
-  public closeOverdraftEpisode(): void {
-    // The overdraft episode belongs to the wallet entity; no coordinator spec asserts it.
-  }
-
   public exceedsOverdraftLimit(): boolean {
     return this.overdraftLimit > 0 && this.balance.value < -this.overdraftLimit;
   }
@@ -50,6 +46,8 @@ export class FakeWalletGateway implements WalletGateway {
     private readonly walletId: string,
     initialBalance: number,
     private readonly overdraftLimit = 0,
+    /** The overdraft interest and IOF the wallet charges before each credit. */
+    private readonly charge = 0,
   ) {
     this.balance = initialBalance;
   }
@@ -85,6 +83,26 @@ export class FakeWalletGateway implements WalletGateway {
     this.savedDates = { occurredAt, updatedAt };
     this.balance = wallet.balance.value;
     this.movements.push(...movements);
+  }
+
+  /** A zero charge debits nothing, so the dates saved stay those of the credit alone. */
+  public async creditWalletTx(
+    ctx: WalletTxContext,
+    wallet: SettlementWallet,
+    movements: WalletMovementSpec[],
+  ): Promise<void> {
+    const credited = wallet as TestWallet;
+    const [{ occurredAt, createdAt }] = movements;
+    if (this.charge > 0)
+      credited.debit(Money.create(this.charge), occurredAt, createdAt);
+    credited.credit(
+      movements.reduce(
+        (sum, m) => sum.add(Money.create(m.amount)),
+        Money.zero(),
+      ),
+      createdAt,
+    );
+    await this.saveWalletTx(ctx, credited, movements);
   }
 }
 

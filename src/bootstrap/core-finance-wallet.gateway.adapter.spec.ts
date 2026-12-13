@@ -5,6 +5,8 @@ import {
 } from '@/features/core-finance/shared/ports/wallet.gateway.port';
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
 import { WalletMovement } from '@/features/wallet/domain/wallet-movement.entity';
+import { CreditWalletUseCase } from '@/features/wallet/application/credit-wallet.usecase';
+import { InMemoryWalletRepository } from '@/features/wallet/infra/persistence/in-memory-wallet.repository';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
 
 const ctx = { txn: {} } as WalletTxContext;
@@ -15,9 +17,23 @@ function setup() {
     findLatestSettlementTx: jest.fn(),
     saveWithMovementsTx: jest.fn().mockResolvedValue(undefined),
   };
-  const adapter = CoreFinanceWalletGatewayAdapter.create(wallets);
-  return { wallets, adapter };
+  const creditWallet = { execute: jest.fn().mockResolvedValue([]) };
+  const adapter = CoreFinanceWalletGatewayAdapter.create(wallets, creditWallet);
+  return { wallets, creditWallet, adapter };
 }
+
+/** A credit received on 2026-12-07 at 15:00, as a coordinator builds it. */
+const received = (id: string, amount: number): WalletMovementSpec => ({
+  id,
+  userId: 'user-1',
+  walletId: 'w1',
+  direction: 'CREDIT',
+  amount,
+  refType: 'SETTLEMENT',
+  refId: `leaf-${id}`,
+  occurredAt: '2026-12-07',
+  createdAt: '2026-12-07T15:00:00.000Z',
+});
 
 function wallet(): Wallet {
   return Wallet.create({
@@ -148,5 +164,105 @@ describe('CoreFinanceWalletGatewayAdapter', () => {
     expect(
       movements.map((movement: WalletMovement) => movement.toPersistence()),
     ).toEqual([zero]);
+  });
+
+  it('[JCE-08] creditWalletTx credits the sum through the wallet credit on the date and at the time of the first movement, and saves its charges and then the movements in one saveWithMovementsTx call in the same ctx', async () => {
+    const { wallets, creditWallet, adapter } = setup();
+    const credited = wallet();
+    const charges = [{ id: 'interest' }, { id: 'iof' }];
+    creditWallet.execute.mockResolvedValue(charges);
+    const movements = [
+      received('mov-1', 200),
+      {
+        ...received('mov-2', 300),
+        occurredAt: '2026-12-08',
+        createdAt: '2026-12-08T09:00:00.000Z',
+      },
+    ];
+
+    await adapter.creditWalletTx(ctx, credited, movements);
+
+    expect(creditWallet.execute).toHaveBeenCalledTimes(1);
+    const [creditedWallet, amount, occurredAt, updatedAt] =
+      creditWallet.execute.mock.calls[0];
+    expect(creditedWallet).toBe(credited);
+    expect([amount.value, occurredAt, updatedAt]).toStrictEqual([
+      500,
+      '2026-12-07',
+      '2026-12-07T15:00:00.000Z',
+    ]);
+    expect(wallets.saveWithMovementsTx).toHaveBeenCalledTimes(1);
+    const [passedCtx, passedWallet, saved] =
+      wallets.saveWithMovementsTx.mock.calls[0];
+    expect(passedCtx).toBe(ctx);
+    expect(passedWallet).toBe(credited);
+    expect(saved.slice(0, 2)).toStrictEqual(charges);
+    expect(
+      saved
+        .slice(2)
+        .map((movement: WalletMovement) => movement.toPersistence()),
+    ).toStrictEqual(movements);
+  });
+
+  it('[JCE-08] creditWalletTx with an empty list reads, credits and saves nothing', async () => {
+    const { wallets, creditWallet, adapter } = setup();
+
+    await expect(
+      adapter.creditWalletTx(ctx, wallet(), []),
+    ).resolves.toBeUndefined();
+
+    expect(wallets.findActiveByIdTx).not.toHaveBeenCalled();
+    expect(creditWallet.execute).not.toHaveBeenCalled();
+    expect(wallets.saveWithMovementsTx).not.toHaveBeenCalled();
+  });
+
+  it('[JCE-08] creditWalletTx rejects with the error of the wallet credit and saves nothing', async () => {
+    const { wallets, creditWallet, adapter } = setup();
+    const failure = new Error('IOF rates');
+    creditWallet.execute.mockRejectedValue(failure);
+
+    await expect(
+      adapter.creditWalletTx(ctx, wallet(), [received('mov-1', 600)]),
+    ).rejects.toBe(failure);
+    expect(wallets.saveWithMovementsTx).not.toHaveBeenCalled();
+  });
+
+  it('[JCE-08] dt22-obs: 600 received on 2026-12-07 into a real wallet at -500 since 2026-11-07 leaves 56.87 with the episode closed and saves OVERDRAFT_INTEREST 40.00, OVERDRAFT_IOF 3.13 and SETTLEMENT 600 in that order', async () => {
+    const repository = new InMemoryWalletRepository();
+    const overdrawn = Wallet.create({
+      id: 'w1',
+      userId: 'user-1',
+      name: 'Nubank',
+      balance: -500,
+      createdAt: '2026-11-07T12:00:00.000Z',
+      hasOverdraft: true,
+      overdraftLimit: 1000,
+      overdraftMonthlyRate: 0.08,
+    });
+    const iofByLaw = {
+      getActiveIofRates: async () => ({
+        periodicRate: 0.000082,
+        fixedRate: 0.0038,
+      }),
+    };
+    const adapter = CoreFinanceWalletGatewayAdapter.create(
+      repository,
+      CreditWalletUseCase.create(repository, iofByLaw, () => 'charge'),
+    );
+
+    await adapter.creditWalletTx(ctx, overdrawn, [received('mov-1', 600)]);
+
+    expect(overdrawn.balance.value).toBe(56.87);
+    expect(overdrawn.overdraftSince).toBeNull();
+    expect(
+      (await repository.listMovements('w1', 'user-1')).map((movement) => [
+        movement.refType,
+        movement.amount.value,
+      ]),
+    ).toStrictEqual([
+      ['OVERDRAFT_INTEREST', 40],
+      ['OVERDRAFT_IOF', 3.13],
+      ['SETTLEMENT', 600],
+    ]);
   });
 });

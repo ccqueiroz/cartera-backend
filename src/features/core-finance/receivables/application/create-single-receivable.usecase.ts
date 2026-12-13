@@ -1,4 +1,3 @@
-import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { TransactionTypeEnum } from '@/shared/kernel/enums/transaction-type.enum';
 import { TransactionOriginEnum } from '@/shared/kernel/enums/transaction-origin.enum';
 import { Period } from '@/shared/kernel/enums/period.enum';
@@ -114,8 +113,6 @@ export class CreateSingleReceivableUseCase {
         paymentMethodDescriptionEnum:
           input.paymentMethodDescriptionEnum ?? 'CASH',
       });
-      wallet.credit(Money.create(paidAmount), createdAt);
-      wallet.closeOverdraftEpisode();
       const movement: WalletMovementSpec = {
         id: this.generateId(),
         userId: input.userId,
@@ -127,7 +124,7 @@ export class CreateSingleReceivableUseCase {
         occurredAt: input.paidAt as string,
         createdAt,
       };
-      await this.walletGateway.saveWalletTx(ctx, wallet, [movement]);
+      await this.walletGateway.creditWalletTx(ctx, wallet, [movement]);
       return { node: created, wallet };
     });
 

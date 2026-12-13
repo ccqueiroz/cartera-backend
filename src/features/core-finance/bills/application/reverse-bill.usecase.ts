@@ -1,5 +1,4 @@
 import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
-import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { collectBalanceWarnings } from '@/shared/kernel/value-objects/balance-warnings';
 import {
   BusinessRuleViolationError,
@@ -87,8 +86,6 @@ export class ReverseBillUseCase {
         input.userId,
       );
 
-      wallet.credit(Money.create(movementRef.amount), occurredAt);
-      wallet.closeOverdraftEpisode();
       const movement: WalletMovementSpec = {
         id: this.generateId(),
         userId: input.userId,
@@ -100,7 +97,7 @@ export class ReverseBillUseCase {
         occurredAt: occurredDate,
         createdAt: occurredAt,
       };
-      await this.walletGateway.saveWalletTx(ctx, wallet, [movement]);
+      await this.walletGateway.creditWalletTx(ctx, wallet, [movement]);
       return { root: reversedRoot, wallet };
     });
 
