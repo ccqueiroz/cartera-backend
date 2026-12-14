@@ -84,7 +84,7 @@ describe('Wallet entity', () => {
 
   it('pure cash debit goes negative WITHOUT opening an episode', () => {
     const wallet = build();
-    wallet.debit(Money.create(150), '2026-06-14', '2026-06-14T01:00:00.000Z');
+    wallet.debit(Money.create(150), '2026-06-14', '2026-06-14T12:00:00.000Z');
     expect(wallet.balance.value).toBe(-150);
     expect(wallet.overdraftSince).toBeNull();
     expect(wallet.exceedsOverdraftLimit()).toBe(false);
@@ -92,7 +92,7 @@ describe('Wallet entity', () => {
 
   it('overdraft wallet debit opens the episode on the first 0->negative crossing', () => {
     const wallet = build({ hasOverdraft: true, overdraftLimit: 100 });
-    wallet.debit(Money.create(150), '2026-06-14', '2026-06-14T01:00:00.000Z');
+    wallet.debit(Money.create(150), '2026-06-14', '2026-06-14T12:00:00.000Z');
     expect(wallet.balance.value).toBe(-150);
     expect(wallet.overdraftSince).toBe('2026-06-14');
     expect(wallet.exceedsOverdraftLimit()).toBe(true);
@@ -100,15 +100,15 @@ describe('Wallet entity', () => {
 
   it('does not reopen an already-open episode on a second debit', () => {
     const wallet = build({ hasOverdraft: true, overdraftLimit: 100 });
-    wallet.debit(Money.create(50), '2026-06-14', '2026-06-14T01:00:00.000Z');
-    wallet.debit(Money.create(50), '2026-06-15', '2026-06-15T01:00:00.000Z');
+    wallet.debit(Money.create(50), '2026-06-14', '2026-06-14T12:00:00.000Z');
+    wallet.debit(Money.create(50), '2026-06-15', '2026-06-15T12:00:00.000Z');
     expect(wallet.overdraftSince).toBe('2026-06-14');
     expect(wallet.balance.value).toBe(-100);
   });
 
   it('credits and closes the episode when balance returns to >= 0', () => {
     const wallet = build({ hasOverdraft: true, overdraftLimit: 100 });
-    wallet.debit(Money.create(100), '2026-06-14', '2026-06-14T01:00:00.000Z');
+    wallet.debit(Money.create(100), '2026-06-14', '2026-06-14T12:00:00.000Z');
     wallet.credit(Money.create(120), '2026-06-16T01:00:00.000Z');
     wallet.closeOverdraftEpisode();
     expect(wallet.balance.value).toBe(20);
@@ -127,7 +127,7 @@ describe('Wallet entity', () => {
 
   it('edit disables overdraft, forgiving the open episode and keeping the negative balance', () => {
     const wallet = build({ hasOverdraft: true, overdraftLimit: 200 });
-    wallet.debit(Money.create(150), '2026-06-14', '2026-06-14T01:00:00.000Z');
+    wallet.debit(Money.create(150), '2026-06-14', '2026-06-14T12:00:00.000Z');
     expect(wallet.overdraftSince).toBe('2026-06-14');
     wallet.edit({ hasOverdraft: false, updatedAt: '2026-06-15T00:00:00.000Z' });
     expect(wallet.toOutput().overdraft).toBeNull();
@@ -171,7 +171,7 @@ describe('Wallet entity', () => {
 
   it('derives effective vs overdraft fields for an overdraft wallet', () => {
     const wallet = build({ hasOverdraft: true, overdraftLimit: 100 });
-    wallet.debit(Money.create(100), '2026-06-14', '2026-06-14T01:00:00.000Z');
+    wallet.debit(Money.create(100), '2026-06-14', '2026-06-14T12:00:00.000Z');
     const out = wallet.toOutput(5);
     expect(out.balance).toBe(-100);
     expect(out.effectiveBalance).toBe(0);
@@ -184,7 +184,7 @@ describe('Wallet entity', () => {
 
   it('derives availability for pure cash (no overdraft headroom)', () => {
     const wallet = build();
-    wallet.debit(Money.create(40), '2026-06-14', '2026-06-14T01:00:00.000Z');
+    wallet.debit(Money.create(40), '2026-06-14', '2026-06-14T12:00:00.000Z');
     const out = wallet.toOutput();
     expect(out.overdraftUsed).toBe(40);
     expect(out.overdraftAvailable).toBe(0);
@@ -226,5 +226,37 @@ describe('Wallet entity on the Sao Paulo civil day', () => {
     });
 
     expect(wallet.overdraftSince).toBe('2026-10-31');
+  });
+
+  it('[JCE-11] at 15:00 UTC of 2026-12-14 a debit dated 2026-12-15 throws the ValidationError MOVEMENT_DATE_IN_FUTURE and leaves the balance and the episode as they were, and one dated 2026-12-14 opens the episode', () => {
+    const wallet = build({ hasOverdraft: true, overdraftLimit: 100 });
+    const before = wallet.toPersistence();
+
+    const thrown = captureError(() =>
+      wallet.debit(Money.create(150), '2026-12-15', '2026-12-14T15:00:00.000Z'),
+    );
+
+    expect(thrown).toBeInstanceOf(ValidationError);
+    expect(thrown).toMatchObject({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE });
+    expect(wallet.toPersistence()).toStrictEqual(before);
+
+    wallet.debit(Money.create(150), '2026-12-14', '2026-12-14T15:00:00.000Z');
+    expect(wallet.balance.value).toBe(-150);
+    expect(wallet.overdraftSince).toBe('2026-12-14');
+  });
+
+  it('[JCE-11] at 02:00 UTC of 2026-12-15, still 2026-12-14 in Sao Paulo, a debit dated 2026-12-15 throws MOVEMENT_DATE_IN_FUTURE and one dated 2026-12-14 opens the episode', () => {
+    const wallet = build({ hasOverdraft: true, overdraftLimit: 100 });
+
+    expect(() =>
+      wallet.debit(Money.create(150), '2026-12-15', '2026-12-15T02:00:00.000Z'),
+    ).toThrow(
+      expect.objectContaining({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE }),
+    );
+    expect(wallet.balance.value).toBe(0);
+
+    wallet.debit(Money.create(150), '2026-12-14', '2026-12-15T02:00:00.000Z');
+    expect(wallet.balance.value).toBe(-150);
+    expect(wallet.overdraftSince).toBe('2026-12-14');
   });
 });

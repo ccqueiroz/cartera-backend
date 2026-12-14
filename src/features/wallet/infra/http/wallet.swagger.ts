@@ -203,6 +203,7 @@
  *                   code:
  *                     enum:
  *                       - MONEY_NEGATIVE
+ *                       - MOVEMENT_DATE_IN_FUTURE
  *                       - VALIDATION_FAILED
  */
 export {};

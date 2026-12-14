@@ -165,6 +165,8 @@ export class Wallet {
 
   /** Debita o caixa; o saldo pode ficar negativo (W2). Abre o episódio só quando há cheque (W12); caixa puro nunca abre. */
   public debit(amount: Money, occurredAt: string, updatedAt: string): void {
+    if (occurredAt > civilDateInSaoPaulo(updatedAt))
+      throw new ValidationError(ErrorCode.MOVEMENT_DATE_IN_FUTURE);
     this.props.balance = this.props.balance.subtract(
       SignedMoney.create(amount.value),
     );

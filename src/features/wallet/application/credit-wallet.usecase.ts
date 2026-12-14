@@ -8,6 +8,9 @@ import { WalletRepository } from '@/features/wallet/domain/ports/wallet.reposito
 import { FinancialIndicatorGateway } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 import { computeAccruedInterest } from '@/features/wallet/application/compute-accrued-interest';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
+import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
+import { ValidationError } from '@/shared/kernel/errors/domain.error';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
 
 /**
  * Todo crédito numa carteira com episódio aberto cobra antes os juros e o IOF do
@@ -37,6 +40,8 @@ export class CreditWalletUseCase {
     updatedAt: string,
   ): Promise<WalletMovement[]> {
     // ponytail: lê o extrato inteiro da carteira a cada crédito num episódio aberto, e o replay é O(dias × movimentos); filtrar o listMovements por occurredAt >= since, com o índice de firestore.indexes.json:117-125, quando o extrato pesar.
+    if (occurredAt > civilDateInSaoPaulo(updatedAt))
+      throw new ValidationError(ErrorCode.MOVEMENT_DATE_IN_FUTURE);
     const charges =
       wallet.overdraftSince === null
         ? []
