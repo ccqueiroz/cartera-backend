@@ -132,4 +132,18 @@ describe('008-fix-late-payment-fine-rate migration', () => {
     await fixLatePaymentFineRate(db);
     expect(await documents()).toStrictEqual(first);
   });
+
+  it('[MDM-01] T1-M3 sets a late payment fine to 2% charged once when one of its rates is the right value written as text', async () => {
+    // Each side of the guard gets the text that loose equality takes as the right number.
+    const right = { ...fine, periodicRate: 0, fixedRate: 0.02 };
+    await seed('periodic-text', { ...right, periodicRate: '0' });
+    await seed('fixed-text', { ...right, fixedRate: '0.02' });
+
+    await fixLatePaymentFineRate(db);
+
+    expect(await documents()).toStrictEqual({
+      'periodic-text': charged('periodic-text', fine),
+      'fixed-text': charged('fixed-text', fine),
+    });
+  });
 });
