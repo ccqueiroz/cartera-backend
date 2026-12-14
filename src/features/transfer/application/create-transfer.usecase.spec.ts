@@ -71,6 +71,7 @@ interface SavedWallet {
 
 function walletGatewayWith(
   byId: Record<string, TestWallet | null>,
+  charge = 0,
 ): WalletGateway & { saved: SavedWallet[] } {
   const saved: SavedWallet[] = [];
   return {
@@ -78,6 +79,14 @@ function walletGatewayWith(
     loadWalletTx: async (_ctx, walletId) => byId[walletId] ?? null,
     saveWalletTx: async (_ctx, wallet, movements) => {
       saved.push({ wallet, movements });
+    },
+    // Charges a fixed amount before the credit, as the wallet charges the open overdraft, and saves through saveWalletTx.
+    async creditWalletTx(ctx, wallet, movements) {
+      const credited = wallet as TestWallet;
+      credited.balance = credited.balance.subtract(SignedMoney.create(charge));
+      for (const movement of movements)
+        credited.credit(Money.create(movement.amount), movement.createdAt);
+      await this.saveWalletTx(ctx, wallet, movements);
     },
   };
 }
@@ -410,6 +419,24 @@ describe('CreateTransferUseCase', () => {
       ).rejects.toBe(failure);
     },
   );
+
+  it('[JCE-09] credits the destination through creditWalletTx, which charges before the credit, saves it once and keeps the warnings of the source only', async () => {
+    const gateway = walletGatewayWith(
+      { w1: snapshot({ balance: 100 }), w2: snapshot({ balance: -500 }) },
+      43.13,
+    );
+
+    const result = await makeUseCase(
+      new InMemoryTransferRepository(),
+      gateway,
+    ).execute(validInput({ amount: 600 }));
+
+    expect([result.fromWallet.balance, result.toWallet.balance]).toStrictEqual([
+      -500, 56.87,
+    ]);
+    expect(result.warnings).toStrictEqual([BalanceWarning.BALANCE_NEGATIVE]);
+    expect(gateway.saved).toHaveLength(2);
+  });
 });
 
 describe('CreateTransferUseCase on the Sao Paulo civil day', () => {

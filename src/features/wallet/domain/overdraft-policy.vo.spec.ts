@@ -37,14 +37,12 @@ describe('OverdraftPolicy', () => {
     );
   });
 
-  it('opens, restarts and closes the episode', () => {
+  it('opens and closes the episode', () => {
     const policy = OverdraftPolicy.create({ limit: 100 });
     policy.openEpisode('2026-06-14');
     expect(policy.since).toBe('2026-06-14');
     policy.openEpisode('2026-06-20');
     expect(policy.since).toBe('2026-06-14');
-    policy.restartEpisode('2026-06-20');
-    expect(policy.since).toBe('2026-06-20');
     policy.closeEpisode();
     expect(policy.since).toBeNull();
   });

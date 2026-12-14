@@ -6,6 +6,7 @@ import { TransferRepositoryFirestore } from '@/features/transfer/infra/persisten
 import { SettleBillUseCase } from '@/features/core-finance/bills/application/settle-bill.usecase';
 import { makeTransactionEngine } from '@/features/core-finance/transaction-engine/transaction-engine.factory';
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
+import { CreditWalletUseCase } from '@/features/wallet/application/credit-wallet.usecase';
 import { WalletMovementDirectionEnum } from '@/features/wallet/domain/enums/wallet-movement.enums';
 import { WalletRepositoryFirestore } from '@/features/wallet/infra/persistence/wallet.repository.firestore';
 import { AtomicContext, AtomicRunner } from '@/shared/database/atomic-runner';
@@ -23,6 +24,8 @@ beforeEach(() => firestoreEmulator.clear());
 afterAll(() => db.terminate());
 
 const userId = 'u1';
+/** The settles of bills here only debit, so the wallet credit is never called. */
+const creditWallet = { execute: jest.fn() };
 
 /**
  * Opens each transaction only after both settles asked for one, so a wallet read made before
@@ -67,10 +70,10 @@ describe('wallet concurrency across features (emulator)', () => {
     let sequence = 0;
     const settle = SettleBillUseCase.create(
       engine,
-      CoreFinanceWalletGatewayAdapter.create(wallets),
+      CoreFinanceWalletGatewayAdapter.create(wallets, creditWallet),
       runnerOpeningTogether(),
       () => `mov-${++sequence}`,
-      () => '2026-06-05T00:00:00.000Z',
+      () => '2026-06-05T12:00:00.000Z',
     );
     const bill = (amount: number) =>
       engine.createSingle.execute({
@@ -146,7 +149,7 @@ describe('wallet concurrency across features (emulator)', () => {
     });
     const settling = SettleBillUseCase.create(
       engine,
-      CoreFinanceWalletGatewayAdapter.create(wallets),
+      CoreFinanceWalletGatewayAdapter.create(wallets, creditWallet),
       {
         run: async <T>(
           work: (ctx: AtomicContext) => Promise<T>,
@@ -177,7 +180,15 @@ describe('wallet concurrency across features (emulator)', () => {
     };
     const transfer = CreateTransferUseCase.create(
       TransferRepositoryFirestore.create(db),
-      TransferWalletGatewayAdapter.create(wallets),
+      TransferWalletGatewayAdapter.create(
+        wallets,
+        // w2 has no open episode, so the credit never reads the IOF rates.
+        CreditWalletUseCase.create(
+          wallets,
+          { getActiveIofRates: jest.fn() },
+          generateId,
+        ),
+      ),
       pausingPaymentMethod,
       runner,
       generateId,

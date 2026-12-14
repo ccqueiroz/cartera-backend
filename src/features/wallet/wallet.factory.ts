@@ -13,6 +13,7 @@ import { DeleteWalletUseCase } from '@/features/wallet/application/delete-wallet
 import { AdjustBalanceUseCase } from '@/features/wallet/application/adjust-balance.usecase';
 import { GetWalletStatementUseCase } from '@/features/wallet/application/get-wallet-statement.usecase';
 import { CreateWalletInternalUseCase } from '@/features/wallet/application/create-wallet-internal.usecase';
+import { CreditWalletUseCase } from '@/features/wallet/application/credit-wallet.usecase';
 import { WalletController } from '@/features/wallet/infra/http/wallet.controller';
 import { walletRoutes } from '@/features/wallet/infra/http/wallet.routes';
 
@@ -29,6 +30,7 @@ export interface WalletModule {
   /** Contrato interno (UC8) para o auth semear a wallet "Cartera" via porta — sem rota HTTP. */
   internal: {
     createWallet: CreateWalletInternalUseCase;
+    creditWallet: CreditWalletUseCase;
     wallets: Pick<
       WalletRepository,
       'findActiveByIdTx' | 'findLatestSettlementTx' | 'saveWithMovementsTx'
@@ -61,6 +63,7 @@ export function makeWalletModule(deps: WalletModuleDeps): WalletModule {
         generateId,
         now,
       ),
+      creditWallet: CreditWalletUseCase.create(repository, gateway, generateId),
       wallets: repository,
     },
   };

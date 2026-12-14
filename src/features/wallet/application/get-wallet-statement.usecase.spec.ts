@@ -11,8 +11,9 @@ import { WalletMovement } from '@/features/wallet/domain/wallet-movement.entity'
 import { Money } from '@/shared/kernel/value-objects/money.vo';
 import { PaginationParams, SortOrder } from '@/shared/query/page';
 
+const iofRates = { periodicRate: 0.000082, fixedRate: 0.003718 };
 const gateway: FinancialIndicatorGateway = {
-  getActiveIofDailyRate: async () => 0.0038,
+  getActiveIofRates: async () => iofRates,
 };
 
 function makeIds() {
@@ -34,7 +35,7 @@ describe('GetWalletStatementUseCase', () => {
       repository,
       gateway,
       ids,
-      () => '2026-06-10T00:00:00.000Z',
+      () => '2026-06-12T12:00:00.000Z',
     );
     await adjust.execute({
       userId: 'u1',

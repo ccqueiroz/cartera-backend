@@ -165,6 +165,8 @@ export class Wallet {
 
   /** Debita o caixa; o saldo pode ficar negativo (W2). Abre o episódio só quando há cheque (W12); caixa puro nunca abre. */
   public debit(amount: Money, occurredAt: string, updatedAt: string): void {
+    if (occurredAt > civilDateInSaoPaulo(updatedAt))
+      throw new ValidationError(ErrorCode.MOVEMENT_DATE_IN_FUTURE);
     this.props.balance = this.props.balance.subtract(
       SignedMoney.create(amount.value),
     );
@@ -185,16 +187,6 @@ export class Wallet {
   public closeOverdraftEpisode(): void {
     if (this.props.overdraft !== null && !this.props.balance.isNegative())
       this.props.overdraft.closeEpisode();
-  }
-
-  /**
-   * Reinicia o relógio do episódio após capitalizar juros: os juros viraram
-   * principal, então o accrual seguinte conta a partir de `occurredAt` (evita
-   * recontar os juros já capitalizados no replay).
-   */
-  public restartOverdraftEpisode(occurredAt: string): void {
-    if (this.props.overdraft !== null && this.props.balance.isNegative())
-      this.props.overdraft.restartEpisode(occurredAt);
   }
 
   public softDelete(deletedAt: string): void {

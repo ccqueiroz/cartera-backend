@@ -1,40 +1,44 @@
-import { OVERDRAFT_IOF_ANNUAL_CEILING } from '@/features/wallet/domain/overdraft-defaults';
+import { IofRates } from '@/features/wallet/domain/ports/financial-indicator.gateway.port';
 
-/**
- * Fator diário composto do cheque-especial (base FEBRABAN 2026, W13). O IOF
- * entra DIRETO no fator (fórmula literal): `f = 1 + i_m/30 + IOF_diário`, com o
- * IOF limitado pelo teto anual.
- */
-export function overdraftDailyFactor(
-  monthlyRate: number,
-  iofDailyRate: number,
-): number {
-  const iof = Math.min(iofDailyRate, OVERDRAFT_IOF_ANNUAL_CEILING);
-  return 1 + monthlyRate / 30 + iof;
+/** O saldo devedor do fim do dia e a parte que conta nele: o saldo inteiro, salvo no dia do último encargo, que conta só o que passa da base. */
+export interface OverdraftDay {
+  owed: number;
+  counted: number;
 }
 
-/**
- * Juros acumulados sobre a série diária do saldo devedor (W13). Cada dia
- * compõe o devedor anterior e soma o novo saque (delta de principal) do dia,
- * ambos rendendo no dia. `jurosAcumulados = devedorCompostoAtéHoje − principalUsado`.
- * Para principal constante P por d dias equivale a `P × f^d − P`.
- */
-export function accruedInterestFromOutstanding(
-  outstandingByInterestDay: number[],
+/** Juros sobre o que conta em cada dia, compostos por `(1 + monthlyRate)^(1/30)` ao dia, sem IOF nem teto; em centavos. */
+export function overdraftInterest(
+  days: OverdraftDay[],
   monthlyRate: number,
-  iofDailyRate: number,
 ): number {
-  if (outstandingByInterestDay.length === 0) return 0;
-  const factor = overdraftDailyFactor(monthlyRate, iofDailyRate);
+  const factor = Math.pow(1 + monthlyRate, 1 / 30);
   let compounded = 0;
-  let previousPrincipal = 0;
-  for (const principal of outstandingByInterestDay) {
-    const draw = principal - previousPrincipal;
+  let previousCounted = 0;
+  for (const day of days) {
+    const draw = day.counted - previousCounted;
     compounded = (compounded + draw) * factor;
-    previousPrincipal = principal;
+    previousCounted = day.counted;
   }
-  const accrued = compounded - previousPrincipal;
+  const accrued = compounded - previousCounted;
   return Math.max(0, Number(accrued.toFixed(2)));
+}
+
+/** IOF da lei: `periodicRate` sobre o que conta em cada dia e `fixedRate` sobre os aumentos diários do saldo devedor, o do 1º dia contra a base; em centavos. */
+export function overdraftIof(
+  days: OverdraftDay[],
+  rates: IofRates,
+  base: number,
+): number {
+  let countedTotal = 0;
+  let riseTotal = 0;
+  let previousOwed = base;
+  for (const day of days) {
+    countedTotal += day.counted;
+    riseTotal += Math.max(0, day.owed - previousOwed);
+    previousOwed = day.owed;
+  }
+  const iof = rates.periodicRate * countedTotal + rates.fixedRate * riseTotal;
+  return Number(iof.toFixed(2));
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;

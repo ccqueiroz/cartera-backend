@@ -13,6 +13,7 @@ export enum WalletMovementRefTypeEnum {
   YIELD = 'YIELD',
   ADJUST = 'ADJUST',
   OVERDRAFT_INTEREST = 'OVERDRAFT_INTEREST',
+  OVERDRAFT_IOF = 'OVERDRAFT_IOF',
 }
 
 export type WalletMovementRefType = `${WalletMovementRefTypeEnum}`;

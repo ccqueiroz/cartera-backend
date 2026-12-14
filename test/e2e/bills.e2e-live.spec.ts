@@ -88,7 +88,7 @@ describe('bills (e2e-live)', () => {
       body: {
         walletId: fundedWalletId,
         paidAmount: 120,
-        paymentDate: '2030-01-09',
+        paymentDate: '2026-01-09',
         paymentMethodDescriptionEnum: catalog.paymentMethodEnum,
       },
     });
@@ -101,7 +101,7 @@ describe('bills (e2e-live)', () => {
         token: session.token,
         body: {
           walletId: fundedWalletId,
-          paymentDate: '2030-02-09',
+          paymentDate: '2026-02-09',
           paymentMethodDescriptionEnum: catalog.paymentMethodEnum,
         },
       },

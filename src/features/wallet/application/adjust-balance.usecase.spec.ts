@@ -15,8 +15,9 @@ function makeIds() {
   return () => `id-${++counter}`;
 }
 
+const iofRates = { periodicRate: 0.000082, fixedRate: 0.0038 };
 const gateway: FinancialIndicatorGateway = {
-  getActiveIofDailyRate: async () => 0.0038,
+  getActiveIofRates: async () => iofRates,
 };
 
 async function seedWallet(
@@ -117,7 +118,7 @@ describe('AdjustBalanceUseCase', () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it('deposit capitalizes interest before the principal and closes the episode', async () => {
+  it('[JCE-06] deposit records OVERDRAFT_INTEREST 48.81 and then OVERDRAFT_IOF 5.03 before the credit of 1200, on the date and time of the credit, and closes the episode at 146.16', async () => {
     const repository = new InMemoryWalletRepository();
     const ids = makeIds();
     const id = await seedWallet(repository, ids, { overdraftMonthlyRate: 0.1 });
@@ -150,14 +151,77 @@ describe('AdjustBalanceUseCase', () => {
       occurredAt: '2026-06-16',
     });
 
-    const interest = result.movements.find(
-      (m) => m.refType === 'OVERDRAFT_INTEREST',
-    );
-    expect(interest).toBeDefined();
-    expect(interest?.direction).toBe('DEBIT');
-    expect(interest?.amount).toBeCloseTo(112.5, 0);
-    expect(result.wallet.balance).toBeCloseTo(87.5, 0);
-    expect(result.wallet.overdraft?.since ?? null).toBeNull();
+    const atCredit = {
+      id: expect.any(String),
+      walletId: id,
+      refId: null,
+      occurredAt: '2026-06-16',
+      createdAt: '2026-06-16T12:00:00.000Z',
+    };
+    expect(result.movements).toStrictEqual([
+      {
+        ...atCredit,
+        direction: 'DEBIT',
+        amount: 48.81,
+        refType: 'OVERDRAFT_INTEREST',
+      },
+      {
+        ...atCredit,
+        direction: 'DEBIT',
+        amount: 5.03,
+        refType: 'OVERDRAFT_IOF',
+      },
+      { ...atCredit, direction: 'CREDIT', amount: 1200, refType: 'ADJUST' },
+    ]);
+    expect(result.wallet.balance).toBe(146.16);
+    expect(result.wallet.overdraft?.since).toBeNull();
+  });
+
+  it('[JCE-06] [T7-M4] deposit at a monthly rate of 0 records only OVERDRAFT_IOF 3.13 before the credit of 600, with no zero interest charge, and closes the episode at 96.87', async () => {
+    const repository = new InMemoryWalletRepository();
+    const ids = makeIds();
+    const id = await seedWallet(repository, ids, {
+      overdraftLimit: 1000,
+      overdraftMonthlyRate: 0,
+    });
+    await AdjustBalanceUseCase.create(
+      repository,
+      gateway,
+      ids,
+      () => '2026-11-07T12:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      id,
+      operation: WalletAdjustOperation.WITHDRAW,
+      amount: 500,
+      occurredAt: '2026-11-07',
+    });
+
+    const result = await AdjustBalanceUseCase.create(
+      repository,
+      gateway,
+      ids,
+      () => '2026-12-07T12:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      id,
+      operation: WalletAdjustOperation.DEPOSIT,
+      amount: 600,
+      occurredAt: '2026-12-07',
+    });
+
+    expect(
+      result.movements.map(({ direction, amount, refType }) => ({
+        direction,
+        amount,
+        refType,
+      })),
+    ).toStrictEqual([
+      { direction: 'DEBIT', amount: 3.13, refType: 'OVERDRAFT_IOF' },
+      { direction: 'CREDIT', amount: 600, refType: 'ADJUST' },
+    ]);
+    expect(result.wallet.balance).toBe(96.87);
+    expect(result.wallet.overdraft?.since).toBeNull();
   });
 
   it.each([
@@ -218,5 +282,45 @@ describe('AdjustBalanceUseCase on the Sao Paulo civil day', () => {
       await datesOf(WalletAdjustOperation.WITHDRAW),
       await datesOf(WalletAdjustOperation.WITHDRAW, '2026-10-15'),
     ]).toStrictEqual([['2026-10-31'], ['2026-10-31'], ['2026-10-15']]);
+  });
+});
+
+describe('AdjustBalanceUseCase with a grace period', () => {
+  it('[JCE-04] a partial deposit of 100 on -1000 since 2026-06-01 with 5 grace days leaves -931.02 and keeps the episode since 2026-06-01, with no restart', async () => {
+    const repository = new InMemoryWalletRepository();
+    const ids = makeIds();
+    const { wallet } = await CreateWalletUseCase.create(
+      repository,
+      ids,
+      () => '2026-06-01T00:00:00.000Z',
+    ).execute({
+      userId: 'u1',
+      name: 'Nubank',
+      hasOverdraft: true,
+      overdraftLimit: 100000,
+      overdraftMonthlyRate: 0.08,
+      overdraftGraceDays: 5,
+    });
+    const adjust = (
+      operation: WalletAdjustOperation,
+      amount: number,
+      occurredAt: string,
+    ) =>
+      AdjustBalanceUseCase.create(
+        repository,
+        gateway,
+        ids,
+        () => `${occurredAt}T12:00:00.000Z`,
+      ).execute({ userId: 'u1', id: wallet.id, operation, amount, occurredAt });
+
+    await adjust(WalletAdjustOperation.WITHDRAW, 1000, '2026-06-01');
+    const result = await adjust(
+      WalletAdjustOperation.DEPOSIT,
+      100,
+      '2026-06-16',
+    );
+
+    expect(result.wallet.balance).toBe(-931.02);
+    expect(result.wallet.overdraft?.since).toBe('2026-06-01');
   });
 });

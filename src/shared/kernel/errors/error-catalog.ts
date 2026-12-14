@@ -180,6 +180,8 @@ export const errorCatalog: Record<ErrorCode, MessageBuilder> = {
     'A configuração do cheque-especial é inválida (limite, taxa, IOF e carência não podem ser negativos).',
   [ErrorCode.INVALID_WALLET_ADJUST_AMOUNT]: () =>
     'O valor do ajuste de saldo deve ser maior que zero.',
+  [ErrorCode.MOVEMENT_DATE_IN_FUTURE]: () =>
+    'A data do lançamento não pode ser futura.',
 
   [ErrorCode.TRANSACTION_NOT_FOUND]: () => 'Transação não encontrada.',
   [ErrorCode.TRANSACTION_SETTLE_ON_INTERNAL]: () =>

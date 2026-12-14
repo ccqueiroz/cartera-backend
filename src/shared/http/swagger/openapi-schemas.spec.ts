@@ -56,3 +56,35 @@ describe('[BK2-50] openapi.json nullable enum', () => {
     });
   });
 });
+
+type ErrorResponseComponent = {
+  content?: {
+    'application/json'?: {
+      schema?: { allOf?: { properties?: { code?: { enum?: string[] } } }[] };
+    };
+  };
+};
+
+const errorResponses = (
+  openapi as {
+    components?: { responses?: Record<string, ErrorResponseComponent> };
+  }
+).components?.responses;
+
+describe('[JCE-11] openapi.json future movement date error', () => {
+  it.each([
+    'TransactionSettleBadRequest',
+    'TransactionCreateBadRequest',
+    'TransactionInstallmentBadRequest',
+  ])(
+    '[JCE-11] %s lists MOVEMENT_DATE_IN_FUTURE in the code enum',
+    (responseName) => {
+      const codes = errorResponses?.[responseName]?.content?.[
+        'application/json'
+      ]?.schema?.allOf?.find((part) => part.properties?.code?.enum)?.properties
+        ?.code?.enum;
+
+      expect(codes).toContain('MOVEMENT_DATE_IN_FUTURE');
+    },
+  );
+});

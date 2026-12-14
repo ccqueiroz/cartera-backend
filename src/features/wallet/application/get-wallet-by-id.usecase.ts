@@ -5,6 +5,7 @@ import { computeAccruedInterest } from '@/features/wallet/application/compute-ac
 import { civilDateInSaoPaulo } from '@/shared/kernel/civil-date';
 import { EntityNotFoundError } from '@/shared/kernel/errors/domain.error';
 import { ErrorCode } from '@/shared/kernel/errors/error-code';
+import { Money } from '@/shared/kernel/value-objects/money.vo';
 
 interface GetWalletByIdInput {
   userId: string;
@@ -36,13 +37,14 @@ export class GetWalletByIdUseCase {
         input.id,
         input.userId,
       );
-      const iofDailyRate = await this.indicatorGateway.getActiveIofDailyRate();
-      accrued = computeAccruedInterest({
+      const iofRates = await this.indicatorGateway.getActiveIofRates();
+      const charges = computeAccruedInterest({
         wallet,
         movements,
         today: civilDateInSaoPaulo(this.now()),
-        iofDailyRate,
+        iofRates,
       });
+      accrued = Money.create(charges.interest + charges.iof).value;
     }
 
     return wallet.toOutput(accrued);
