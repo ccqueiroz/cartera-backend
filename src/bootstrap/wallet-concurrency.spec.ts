@@ -6,6 +6,7 @@ import { TransferRepositoryFirestore } from '@/features/transfer/infra/persisten
 import { SettleBillUseCase } from '@/features/core-finance/bills/application/settle-bill.usecase';
 import { makeTransactionEngine } from '@/features/core-finance/transaction-engine/transaction-engine.factory';
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
+import { CreditWalletUseCase } from '@/features/wallet/application/credit-wallet.usecase';
 import { WalletMovementDirectionEnum } from '@/features/wallet/domain/enums/wallet-movement.enums';
 import { WalletRepositoryFirestore } from '@/features/wallet/infra/persistence/wallet.repository.firestore';
 import { AtomicContext, AtomicRunner } from '@/shared/database/atomic-runner';
@@ -179,7 +180,15 @@ describe('wallet concurrency across features (emulator)', () => {
     };
     const transfer = CreateTransferUseCase.create(
       TransferRepositoryFirestore.create(db),
-      TransferWalletGatewayAdapter.create(wallets),
+      TransferWalletGatewayAdapter.create(
+        wallets,
+        // w2 has no open episode, so the credit never reads the IOF rates.
+        CreditWalletUseCase.create(
+          wallets,
+          { getActiveIofRates: jest.fn() },
+          generateId,
+        ),
+      ),
       pausingPaymentMethod,
       runner,
       generateId,

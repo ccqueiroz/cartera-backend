@@ -11,7 +11,6 @@ import { SignedMoney } from '@/shared/kernel/value-objects/signed-money.vo';
 export interface TransferWallet {
   readonly balance: SignedMoney;
   debit(amount: Money, occurredAt: string, updatedAt: string): void;
-  credit(amount: Money, updatedAt: string): void;
   exceedsOverdraftLimit(): boolean;
 }
 
@@ -25,6 +24,13 @@ export interface WalletGateway {
   ): Promise<TransferWallet | null>;
 
   saveWalletTx(
+    ctx: TransferTxContext,
+    wallet: TransferWallet,
+    movements: TransferMovement[],
+  ): Promise<void>;
+
+  /** A wallet cobra os juros e o IOF do cheque em aberto antes do crédito; os encargos são gravados antes dos movimentos. */
+  creditWalletTx(
     ctx: TransferTxContext,
     wallet: TransferWallet,
     movements: TransferMovement[],
