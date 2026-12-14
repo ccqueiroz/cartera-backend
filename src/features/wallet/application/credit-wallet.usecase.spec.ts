@@ -321,4 +321,20 @@ describe('CreditWalletUseCase on the Sao Paulo civil day', () => {
     ).rejects.toMatchObject({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE });
     expect(wallet.toPersistence()).toStrictEqual(before);
   });
+
+  it('[JCE-11] [T9-M2] at 02:00 UTC of 2026-12-15, still 2026-12-14 in Sao Paulo, a credit dated 2026-12-15 to a wallet with no open episode rejects with MOVEMENT_DATE_IN_FUTURE and leaves the wallet at 50', async () => {
+    const wallet = walletAt(50, '2026-11-07');
+    const before = wallet.toPersistence();
+
+    await expect(
+      creditOn(
+        new InMemoryWalletRepository(),
+        wallet,
+        100,
+        '2026-12-15',
+        '2026-12-15T02:00:00.000Z',
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE });
+    expect(wallet.toPersistence()).toStrictEqual(before);
+  });
 });
