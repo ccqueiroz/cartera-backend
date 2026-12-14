@@ -148,6 +148,7 @@
  *                   code:
  *                     enum:
  *                       - MONEY_NEGATIVE
+ *                       - MOVEMENT_DATE_IN_FUTURE
  *                       - PAYMENT_METHOD_NOT_FOUND
  *                       - VALIDATION_FAILED
  *     TransactionSettleRefused:
@@ -194,6 +195,7 @@
  *                     enum:
  *                       - CATEGORY_NOT_FOUND
  *                       - MONEY_NEGATIVE
+ *                       - MOVEMENT_DATE_IN_FUTURE
  *                       - PAYMENT_METHOD_NOT_FOUND
  *                       - VALIDATION_FAILED
  *     TransactionInstallmentBadRequest:
@@ -209,6 +211,7 @@
  *                       - CATEGORY_NOT_FOUND
  *                       - MONEY_INVALID_NUMBER
  *                       - MONEY_NEGATIVE
+ *                       - MOVEMENT_DATE_IN_FUTURE
  *                       - PAYMENT_METHOD_NOT_FOUND
  *                       - TRANSACTION_ENTRY_EXCEEDS_TOTAL
  *                       - VALIDATION_FAILED
