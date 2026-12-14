@@ -90,7 +90,7 @@ const balanceMovements = () => [
 const ids = (items: { id: string }[]) => items.map((item) => item.id).sort();
 
 function debit300(current: Wallet | null) {
-  current?.debit(Money.create(300), '2026-06-15', DELETED_AT);
+  current?.debit(Money.create(300), '2026-06-14', DELETED_AT);
   return (
     current && {
       wallet: current,

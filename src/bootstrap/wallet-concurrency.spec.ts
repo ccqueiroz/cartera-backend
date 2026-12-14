@@ -73,7 +73,7 @@ describe('wallet concurrency across features (emulator)', () => {
       CoreFinanceWalletGatewayAdapter.create(wallets, creditWallet),
       runnerOpeningTogether(),
       () => `mov-${++sequence}`,
-      () => '2026-06-05T00:00:00.000Z',
+      () => '2026-06-05T12:00:00.000Z',
     );
     const bill = (amount: number) =>
       engine.createSingle.execute({

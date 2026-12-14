@@ -9,6 +9,9 @@ import {
   WalletMovementRefTypeEnum,
 } from '@/features/wallet/domain/enums/wallet-movement.enums';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
+import { ValidationError } from '@/shared/kernel/errors/domain.error';
+import { ErrorCode } from '@/shared/kernel/errors/error-code';
+import { errorCatalog } from '@/shared/kernel/errors/error-catalog';
 
 const gateway: FinancialIndicatorGateway = {
   getActiveIofRates: async () => ({
@@ -222,4 +225,116 @@ describe('CreditWalletUseCase', () => {
       expect(wallet.balance.value).toBe(-500);
     },
   );
+});
+
+/** O crédito com a data separada do horário, para lançar num dia que não é o do relógio. */
+function creditOn(
+  repository: InMemoryWalletRepository,
+  wallet: Wallet,
+  amount: number,
+  occurredAt: string,
+  at: string,
+) {
+  return CreditWalletUseCase.create(
+    repository,
+    gateway,
+    () => 'charge',
+  ).execute(wallet, Money.create(amount), occurredAt, at);
+}
+
+describe('CreditWalletUseCase on the Sao Paulo civil day', () => {
+  it('[JCE-11] at 15:00 UTC of 2026-12-14 a credit dated 2026-12-15 rejects with the ValidationError MOVEMENT_DATE_IN_FUTURE before reading the statement and leaves the wallet at -500 since 2026-11-07, and one dated 2026-12-14 reads it and closes the episode', async () => {
+    const repository = new InMemoryWalletRepository();
+    const reads: string[] = [];
+    const listMovements = repository.listMovements.bind(repository);
+    repository.listMovements = (walletId, userId) => {
+      reads.push(walletId);
+      return listMovements(walletId, userId);
+    };
+    const wallet = walletAt(-500, '2026-11-07');
+    const before = wallet.toPersistence();
+
+    const error = await creditOn(
+      repository,
+      wallet,
+      600,
+      '2026-12-15',
+      '2026-12-14T15:00:00.000Z',
+    ).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE });
+    expect(errorCatalog[ErrorCode.MOVEMENT_DATE_IN_FUTURE]()).toBe(
+      'A data do lançamento não pode ser futura.',
+    );
+    expect(reads).toStrictEqual([]);
+    expect(wallet.toPersistence()).toStrictEqual(before);
+
+    await creditOn(
+      repository,
+      wallet,
+      600,
+      '2026-12-14',
+      '2026-12-14T15:00:00.000Z',
+    );
+    expect(reads).toStrictEqual(['w1']);
+    expect(wallet.overdraftSince).toBeNull();
+  });
+
+  it('[JCE-11] at 02:00 UTC of 2026-12-15, still 2026-12-14 in Sao Paulo, a credit dated 2026-12-15 rejects with MOVEMENT_DATE_IN_FUTURE and leaves -500, and one dated 2026-12-14 closes the episode', async () => {
+    const repository = new InMemoryWalletRepository();
+    const wallet = walletAt(-500, '2026-11-07');
+
+    await expect(
+      creditOn(
+        repository,
+        wallet,
+        600,
+        '2026-12-15',
+        '2026-12-15T02:00:00.000Z',
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE });
+    expect(wallet.balance.value).toBe(-500);
+
+    await creditOn(
+      repository,
+      wallet,
+      600,
+      '2026-12-14',
+      '2026-12-15T02:00:00.000Z',
+    );
+    expect(wallet.overdraftSince).toBeNull();
+  });
+
+  it('[JCE-11] at 15:00 UTC of 2026-12-14 a credit dated 2026-12-15 to a wallet with no open episode rejects with MOVEMENT_DATE_IN_FUTURE and leaves the wallet at 50', async () => {
+    const wallet = walletAt(50, '2026-11-07');
+    const before = wallet.toPersistence();
+
+    await expect(
+      creditOn(
+        new InMemoryWalletRepository(),
+        wallet,
+        100,
+        '2026-12-15',
+        '2026-12-14T15:00:00.000Z',
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE });
+    expect(wallet.toPersistence()).toStrictEqual(before);
+  });
+
+  it('[JCE-11] [T9-M2] at 02:00 UTC of 2026-12-15, still 2026-12-14 in Sao Paulo, a credit dated 2026-12-15 to a wallet with no open episode rejects with MOVEMENT_DATE_IN_FUTURE and leaves the wallet at 50', async () => {
+    const wallet = walletAt(50, '2026-11-07');
+    const before = wallet.toPersistence();
+
+    await expect(
+      creditOn(
+        new InMemoryWalletRepository(),
+        wallet,
+        100,
+        '2026-12-15',
+        '2026-12-15T02:00:00.000Z',
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.MOVEMENT_DATE_IN_FUTURE });
+    expect(wallet.toPersistence()).toStrictEqual(before);
+  });
 });
