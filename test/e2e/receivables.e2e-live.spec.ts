@@ -120,7 +120,7 @@ describe('receivables (e2e-live)', () => {
         body: {
           walletId,
           paidAmount: 200,
-          paymentDate: '2030-10-09',
+          paymentDate: '2026-10-09',
           paymentMethodDescriptionEnum: catalog.paymentMethodEnum,
         },
       },
