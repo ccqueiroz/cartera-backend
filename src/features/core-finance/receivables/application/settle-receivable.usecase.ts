@@ -54,7 +54,7 @@ export class SettleReceivableUseCase {
   public async execute(
     input: SettleReceivableInput,
   ): Promise<SettleReceivableResult> {
-    Money.create(input.paidAmount);
+    const amount = Money.create(input.paidAmount);
     const createdAt = this.now();
 
     const { root, wallet } = await this.atomicRunner.run(async (ctx) => {
@@ -81,7 +81,7 @@ export class SettleReceivableUseCase {
         userId: input.userId,
         walletId: input.walletId,
         direction: 'CREDIT',
-        amount: input.paidAmount,
+        amount: amount.value,
         refType: 'SETTLEMENT',
         refId: input.id,
         occurredAt: input.paymentDate,
