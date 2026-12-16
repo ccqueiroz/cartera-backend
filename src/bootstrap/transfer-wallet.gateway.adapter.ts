@@ -8,6 +8,7 @@ import { WalletRepository } from '@/features/wallet/domain/ports/wallet.reposito
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
 import { WalletMovement } from '@/features/wallet/domain/wallet-movement.entity';
 import { CreditWalletUseCase } from '@/features/wallet/application/credit-wallet.usecase';
+import { creditWithChargesTx } from '@/bootstrap/credit-with-charges';
 import { Money } from '@/shared/kernel/value-objects/money.vo';
 
 type WalletsInternal = Pick<
@@ -60,23 +61,14 @@ export class TransferWalletGatewayAdapter implements WalletGateway {
     wallet: TransferWallet,
     movements: TransferMovement[],
   ): Promise<void> {
-    if (movements.length === 0) return;
-    const total = movements.reduce(
-      (sum, movement) => sum.add(Money.create(movement.amount)),
-      Money.zero(),
-    );
-    const [first] = movements;
-    // Os encargos vêm da função de crédito da wallet e vão antes dos movimentos, na mesma gravação.
-    const charges = await this.creditWallet.execute(
+    await creditWithChargesTx(
+      this.walletsInternal,
+      this.creditWallet,
+      ctx,
       wallet as Wallet,
-      total,
-      first.occurredAt,
-      first.createdAt,
+      movements,
+      (converted) => this.toWalletMovements(converted),
     );
-    await this.walletsInternal.saveWithMovementsTx(ctx, wallet as Wallet, [
-      ...charges,
-      ...this.toWalletMovements(movements),
-    ]);
   }
 
   private toWalletMovements(movements: TransferMovement[]): WalletMovement[] {

@@ -275,6 +275,32 @@ describe('SettleReceivableUseCase', () => {
     expect(load).not.toHaveBeenCalled();
     expect(wallet.movements).toHaveLength(0);
   });
+
+  it('[C2] a settlement with a paidAmount of 10.005 passes creditWalletTx a movement of 10.01, the amount Money.create validated', async () => {
+    const engine = buildEngine();
+    const wallet = new FakeWalletGateway('w1', 100);
+    const credit = jest.spyOn(wallet, 'creditWalletTx');
+    const settle = SettleReceivableUseCase.create(
+      engine,
+      wallet,
+      fakeRunner,
+      () => 'mov-1',
+      () => '2026-06-05T00:00:00.000Z',
+    );
+    const leafId = await createReceivableLeaf(engine, 10.01);
+
+    await settle.execute({
+      id: leafId,
+      userId,
+      walletId: 'w1',
+      paidAmount: 10.005,
+      paymentDate: '2026-06-05',
+      paymentMethodDescriptionEnum: 'PIX',
+    });
+
+    expect(credit).toHaveBeenCalledTimes(1);
+    expect(credit.mock.calls[0][2]).toStrictEqual([creditOf(10.01, leafId)]);
+  });
 });
 
 describe('ReverseReceivableUseCase', () => {

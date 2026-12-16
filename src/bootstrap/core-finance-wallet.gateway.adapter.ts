@@ -9,7 +9,7 @@ import { WalletRepository } from '@/features/wallet/domain/ports/wallet.reposito
 import { Wallet } from '@/features/wallet/domain/wallet.entity';
 import { WalletMovement } from '@/features/wallet/domain/wallet-movement.entity';
 import { CreditWalletUseCase } from '@/features/wallet/application/credit-wallet.usecase';
-import { Money } from '@/shared/kernel/value-objects/money.vo';
+import { creditWithChargesTx } from '@/bootstrap/credit-with-charges';
 
 type WalletsInternal = Pick<
   WalletRepository,
@@ -78,22 +78,14 @@ export class CoreFinanceWalletGatewayAdapter implements WalletGateway {
     wallet: SettlementWallet,
     movements: WalletMovementSpec[],
   ): Promise<void> {
-    if (movements.length === 0) return;
-    const total = movements.reduce(
-      (sum, spec) => sum.add(Money.create(spec.amount)),
-      Money.zero(),
-    );
-    const [first] = movements;
-    // Os encargos vêm da função de crédito da wallet e vão antes dos movimentos, na mesma gravação.
-    const charges = await this.creditWallet.execute(
+    await creditWithChargesTx(
+      this.walletsInternal,
+      this.creditWallet,
+      ctx,
       wallet as Wallet,
-      total,
-      first.occurredAt,
-      first.createdAt,
+      movements,
+      // `with`, não `create`: o movimento de valor zero é gravado como antes, e o `create` recusa o zero.
+      (specs) => specs.map((spec) => WalletMovement.with(spec)),
     );
-    await this.walletsInternal.saveWithMovementsTx(ctx, wallet as Wallet, [
-      ...charges,
-      ...movements.map((spec) => WalletMovement.with(spec)),
-    ]);
   }
 }
