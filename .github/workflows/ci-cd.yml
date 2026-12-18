@@ -2,9 +2,6 @@ name: Cartera-Backend CI-CD
 
 on:
   pull_request:
-    branches:
-      - main
-      - dev
 
 jobs:
   build:
@@ -31,12 +28,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check origem do PR
-        run: |
-          echo BASE_BRANCH: "${{ github.base_ref }}"
-          echo HEAD_BRANCH: "${{ github.head_ref }}"
+      - name: Segredos no PR (gitleaks)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
 
-          if [[ "${{ github.base_ref }}" == "main" && "${{ github.head_ref }}" != "dev" ]]; then
+      - name: Check origem do PR
+        env:
+          PR_BASE_BRANCH: ${{ github.base_ref }}
+          PR_HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          echo BASE_BRANCH: "$PR_BASE_BRANCH"
+          echo HEAD_BRANCH: "$PR_HEAD_BRANCH"
+
+          if [[ "$PR_BASE_BRANCH" == "main" && "$PR_HEAD_BRANCH" != "dev" ]]; then
             echo "Erro: Apenas podem ser abertos PRs para branch MAIN a partir da branch TEST."
             exit 1
           fi
