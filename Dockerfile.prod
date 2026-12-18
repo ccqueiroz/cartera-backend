@@ -1,4 +1,4 @@
-FROM node:20-alpine as builder
+FROM node:26.15.1-alpine as builder
 
 LABEL mainteiner 'Caio Queiroz - App Cartera'
 
@@ -53,7 +53,7 @@ RUN yarn remove ts-node dotenv-cli
 RUN yarn build
 
 # ====================================================================================================================== #
-FROM node:20-alpine as main
+FROM node:26.15.1-alpine as main
 
 WORKDIR /usr/src/app
 

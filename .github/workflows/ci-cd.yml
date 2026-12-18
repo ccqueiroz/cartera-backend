@@ -18,9 +18,6 @@ jobs:
       CI: true
     outputs:
       tests-passed: ${{ steps.unit-tests.outcome == 'success' }}
-    strategy:
-      matrix:
-        node-version: [20.x]
 
     steps:
       - name: Checkout do código
@@ -50,10 +47,11 @@ jobs:
         shell: bash
         continue-on-error: false
 
-      - name: Configuração do Node ${{ matrix.node-version }}
+      - name: Configuração do Node 26
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 26
+          check-latest: true
           cache: 'yarn'
 
       - name: Criando .env

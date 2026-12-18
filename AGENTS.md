@@ -6,7 +6,7 @@ Code rules for anyone, person or agent, who changes this repository. Each rule l
 
 | Layer                    | Technology                                                         |
 | ------------------------ | ------------------------------------------------------------------ |
-| Runtime and language     | Node 20, TypeScript 6 `strict`, alias `@/` for `src/`              |
+| Runtime and language     | Node 26, TypeScript 6 `strict`, alias `@/` for `src/`              |
 | HTTP                     | Express 5                                                          |
 | Persistence and auth     | Firebase Admin: Firestore, and Firebase Auth with a session cookie |
 | Cache                    | Redis 6                                                            |
