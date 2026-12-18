@@ -8,7 +8,7 @@
   "license": "MIT",
   "private": false,
   "scripts": {
-    "build": "tsup src/bootstrap/main.ts --out-dir dist --clean --target node20 --format cjs",
+    "build": "tsup src/bootstrap/main.ts --out-dir dist --clean --target node26 --format cjs",
     "start": "ts-node-dev --respawn -r tsconfig-paths/register --transpile-only src/bootstrap/main.ts",
     "start:prod": "node dist/main.js",
     "start:dev": "ts-node-dev --respawn -r tsconfig-paths/register --inspect --transpile-only --ignore-watch node_modules src/bootstrap/main.ts",
@@ -34,7 +34,7 @@
     "stop:docker:prod": "COMPOSE_PROJECT_NAME=carteira-backend-prod docker compose -f docker-compose.prod.yml down"
   },
   "engines": {
-    "node": "20"
+    "node": ">=26.15.1 <27"
   },
   "resolutions": {
     "@types/express": "5.0.6",
@@ -61,7 +61,7 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "5.0.6",
     "@types/jest": "30.0.0",
-    "@types/node": "20.19.41",
+    "@types/node": "26.6.12",
     "@types/swagger-jsdoc": "6.0.4",
     "@types/swagger-ui-express": "4.1.8",
     "dependency-cruiser": "17.4.3",

@@ -1,3 +1,4 @@
+/** @jest-config-loader ts-node */
 import config from './jest.config';
 
 config.testMatch = ['**/*.spec.ts'];
