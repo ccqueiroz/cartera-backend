@@ -1,15 +1,14 @@
 FROM node:26.15.1-alpine AS builder
 WORKDIR /app
-ENV CI=true
 RUN npm install -g yarn@1.22.22
 COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile
+RUN CI=true yarn install --frozen-lockfile
 COPY . .
 RUN yarn build && yarn install --production --frozen-lockfile
 
 FROM node:26.15.1-alpine
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production PORT=8889
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 RUN mkdir logs && chown node:node logs
