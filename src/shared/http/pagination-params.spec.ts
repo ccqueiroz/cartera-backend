@@ -21,6 +21,48 @@ describe('[BK2-48] readPaginationParams', () => {
     ).toEqual({ page: 2, size: 10 });
   });
 
+  it.each([-1, '-1'])('rejects page=%p as negative', (page) => {
+    expect(() => readPaginationParams({ page }, billListFields)).toThrow(
+      expect.objectContaining({
+        code: ErrorCode.VALIDATION_FAILED,
+        params: {
+          details: errorCatalog[
+            ErrorCode.ATTRIBUTE_MUST_NOT_BE_NEGATIVE_MASCULINE
+          ]({ attribute: 'page' }),
+        },
+      }),
+    );
+  });
+
+  it.each([0, '0'])('accepts page=%p', (page) => {
+    expect(readPaginationParams({ page }, billListFields)).toEqual({
+      page: 0,
+    });
+  });
+
+  it.each([0, '0', -1, '-1'])('rejects size=%p as below one', (size) => {
+    expect(() => readPaginationParams({ size }, billListFields)).toThrow(
+      expect.objectContaining({
+        code: ErrorCode.VALIDATION_FAILED,
+        params: {
+          details: errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_GREATER_THAN_ZERO]({
+            attribute: 'size',
+          }),
+        },
+      }),
+    );
+  });
+
+  it.each([1, '1'])('accepts size=%p', (size) => {
+    expect(readPaginationParams({ size }, billListFields)).toEqual({
+      size: 1,
+    });
+  });
+
+  it('accepts absent page and size', () => {
+    expect(readPaginationParams({}, billListFields)).toEqual({});
+  });
+
   it.each([
     {
       query: { ordering: 'dueDate', direction_order: 'asc' },
