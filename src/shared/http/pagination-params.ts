@@ -28,6 +28,21 @@ export function readPaginationParams(
     size: numberOrUndefined(query.size),
   };
 
+  if (params.page !== undefined && params.page < 0) {
+    throw invalid(
+      errorCatalog[ErrorCode.ATTRIBUTE_MUST_NOT_BE_NEGATIVE_MASCULINE]({
+        attribute: 'page',
+      }),
+    );
+  }
+  if (params.size !== undefined && params.size < 1) {
+    throw invalid(
+      errorCatalog[ErrorCode.ATTRIBUTE_MUST_BE_GREATER_THAN_ZERO]({
+        attribute: 'size',
+      }),
+    );
+  }
+
   const { ordering, direction_order, sort, sort_value } = query;
   const { search_by_date, search_by_date_value } = query;
 
