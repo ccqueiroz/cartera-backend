@@ -28,6 +28,7 @@ export interface ApiExpressDeps {
 export class ApiExpress {
   private readonly app: Express;
   private server?: Server;
+  private isShuttingDown = false;
 
   private constructor(private readonly deps: ApiExpressDeps) {
     this.app = express();
@@ -110,9 +111,12 @@ export class ApiExpress {
   }
 
   private async shutdown(signal: string): Promise<void> {
+    if (this.isShuttingDown) return;
+    this.isShuttingDown = true;
+
     this.deps.logger.info(`${signal}: safely closing application`);
+    await new Promise((resolve) => this.server?.close(resolve));
     await this.deps.cache.disconnect();
-    this.server?.close();
   }
 
   public get instance(): Express {
