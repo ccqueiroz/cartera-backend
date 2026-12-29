@@ -40,7 +40,7 @@ jobs:
           echo HEAD_BRANCH: "$PR_HEAD_BRANCH"
 
           if [[ "$PR_BASE_BRANCH" == "main" && "$PR_HEAD_BRANCH" != "dev" ]]; then
-            echo "Erro: Apenas podem ser abertos PRs para branch MAIN a partir da branch TEST."
+            echo "Erro: Apenas podem ser abertos PRs para branch MAIN a partir da branch DEV."
             exit 1
           fi
 
@@ -53,34 +53,6 @@ jobs:
           node-version: 26
           check-latest: true
           cache: 'yarn'
-
-      - name: Criando .env
-        run: |
-          echo "PORT=${{ env.PORT }}" >> .env
-          echo "SWAGGER_HOST=${{ env.SWAGGER_HOST }}" >> .env
-          echo "FIREBASE_TOKEN=${{ env.FIREBASE_TOKEN }}" >> .env
-          echo "FIREBASE_CONFIG_API_KEY=${{ secrets.FIREBASE_CONFIG_API_KEY }}" >> .env
-          echo "FIREBASE_CONFIG_AUTH_DOMAIN=${{ secrets.FIREBASE_CONFIG_AUTH_DOMAIN }}" >> .env
-          echo "FIREBASE_CONFIG_PROJECT_ID=${{ secrets.FIREBASE_CONFIG_PROJECT_ID }}" >> .env
-          echo "FIREBASE_CONFIG_STORAGE_BUCKET=${{ secrets.FIREBASE_CONFIG_STORAGE_BUCKET }}" >> .env
-          echo "FIREBASE_CONFIG_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_CONFIG_MESSAGING_SENDER_ID }}" >> .env
-          echo "FIREBASE_CONFIG_APP_ID=${{ secrets.FIREBASE_CONFIG_APP_ID }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_TYPE=${{ secrets.FIREBASE_SERVICE_ACCOUNT_TYPE }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_PROJECT_ID=${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROJECT_ID }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY_ID=${{ secrets.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY_ID }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY=${{ secrets.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_CLIENT_EMAIL=${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLIENT_EMAIL }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_CLIENT_ID=${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLIENT_ID }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_AUTH_URI=${{ secrets.FIREBASE_SERVICE_ACCOUNT_AUTH_URI }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_TOKEN_URI=${{ secrets.FIREBASE_SERVICE_ACCOUNT_TOKEN_URI }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_AUTH_PROVIDER_URL=${{ secrets.FIREBASE_SERVICE_ACCOUNT_AUTH_PROVIDER_URL }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_CLIENT_URL=${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLIENT_URL }}" >> .env
-          echo "FIREBASE_SERVICE_ACCOUNT_UNIVERSE_DOMAIN=${{ secrets.FIREBASE_SERVICE_ACCOUNT_UNIVERSE_DOMAIN }}" >> .env
-          echo "REDIS_HOST_NAME=${{ secrets.REDIS_HOST_NAME }}" >> .env
-          echo "REDIS_HOST_PORT=${{ secrets.REDIS_HOST_PORT }}" >> .env
-          echo "REDIS_USERNAME=${{ secrets.REDIS_USERNAME }}" >> .env
-          echo "REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}" >> .env
-        shell: bash
 
       - name: Instalando as dependências
         run: yarn install --frozen-lockfile
@@ -111,17 +83,30 @@ jobs:
       - name: Build
         run: yarn build
 
+      - name: Imagem de produção
+        run: docker build -f Dockerfile.prod -t cartera-api:ci .
+
       - name: Checando arquitetura
         run: yarn arch:check
 
-      - name: Regras e índices do Firestore no repo
-        run: jq -er ".firestore.rules, .firestore.indexes" firebase.json | while read -r f; do test -f "$f" || exit 1; done
+      - name: Regras e índices do Firestore válidos
+        run: |
+          jq -e '.indexes | all(.collectionGroup and .queryScope and (.fields | all(.fieldPath and (.order or .arrayConfig or .vectorConfig))))' "$(jq -er .firestore.indexes firebase.json)" > /dev/null
+          jq -n --rawfile content "$(jq -er .firestore.rules firebase.json)" '{rules: {files: [{name: "firestore.rules", content: $content}]}}' |
+            curl -sS --fail-with-body -X PUT -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8085/emulator/v1/projects/demo-cartera:securityRules
         shell: bash
 
       - name: Contrato OpenAPI gerado em dia
         run: node scripts/build-swagger-schemas.cjs && node scripts/build-openapi.cjs && git diff --exit-code -- src/shared/http/swagger/openapi.json src/shared/http/swagger/schemas.swagger.ts
         shell: bash
 
-      - name: Migrações já rodadas sem edição
-        run: git diff --name-status origin/dev -- migrations-firebase/ | awk '/^M/ { edited = 1; print } END { exit edited }'
+      - name: Migrações já rodadas intactas
+        run: git diff --exit-code --name-status --no-renames --diff-filter=a origin/dev...HEAD -- migrations-firebase/ ':(exclude)*.spec.ts'
+        shell: bash
+
+      - name: Aviso de banco a aplicar antes do merge
+        if: github.base_ref == 'dev'
+        run: |
+          git diff --name-only --diff-filter=d origin/dev...HEAD -- ':(glob)migrations-firebase/*.ts' $(jq -r '.firestore | .rules, .indexes' firebase.json) ':(exclude)*.spec.ts' |
+            sed 's|.*|::warning file=&::Aplique no cartera-tst antes do merge: o deploy não mexe no banco.|'
         shell: bash
