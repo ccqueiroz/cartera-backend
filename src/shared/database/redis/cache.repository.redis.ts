@@ -21,14 +21,10 @@ export class RedisCacheRepository implements CacheGateway {
     return RedisCacheRepository.instance;
   }
 
-  private async handleErrorConnection(error?: Error) {
+  private handleErrorConnection(error?: Error) {
     this.logger.error(
       `[REDIS_CACHE_ERROR]: ${error?.stack ?? error?.message ?? 'unknown'}`,
     );
-
-    if (error && (error as { code?: string })?.code === 'ECONNREFUSED') {
-      await this.quit();
-    }
   }
 
   public async scan(cursor: number, pattern: string): Promise<Scan> {
