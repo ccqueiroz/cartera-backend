@@ -89,6 +89,11 @@ jobs:
         run: yarn lint
         continue-on-error: false
 
+      - name: Auditoria das dependências
+        run: |
+          code=0; yarn audit || code=$?; exit $(( code & 24 ))
+        shell: bash
+
       - name: Limpeza do cache do Jest
         run: npx jest --clearCache
 
