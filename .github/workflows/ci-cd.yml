@@ -86,7 +86,7 @@ jobs:
 
       - name: Regras e índices do Firestore válidos
         run: |
-          jq -e '.indexes | arrays' "$(jq -er .firestore.indexes firebase.json)" > /dev/null
+          jq -e '.indexes | all(.collectionGroup and .queryScope and (.fields | all(.fieldPath and (.order or .arrayConfig or .vectorConfig))))' "$(jq -er .firestore.indexes firebase.json)" > /dev/null
           jq -n --rawfile content "$(jq -er .firestore.rules firebase.json)" '{rules: {files: [{name: "firestore.rules", content: $content}]}}' |
             curl -sS --fail-with-body -X PUT -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8085/emulator/v1/projects/demo-cartera:securityRules
         shell: bash
@@ -96,11 +96,12 @@ jobs:
         shell: bash
 
       - name: Migrações já rodadas intactas
-        run: git diff --exit-code --name-status --no-renames --diff-filter=a origin/dev...HEAD -- migrations-firebase/
+        run: git diff --exit-code --name-status --no-renames --diff-filter=a origin/dev...HEAD -- migrations-firebase/ ':(exclude)*.spec.ts'
         shell: bash
 
       - name: Aviso de banco a aplicar antes do merge
+        if: github.base_ref == 'dev'
         run: |
-          git diff --name-only --diff-filter=d origin/dev...HEAD -- migrations-firebase/ src/shared/database/firebase/firestore.rules src/shared/database/firebase/firestore.indexes.json |
-            sed '/\.spec\.ts$/d; s|.*|::warning file=&::Aplique no cartera-tst antes do merge: o deploy não mexe no banco.|'
+          git diff --name-only --diff-filter=d origin/dev...HEAD -- ':(glob)migrations-firebase/*.ts' $(jq -r '.firestore | .rules, .indexes' firebase.json) ':(exclude)*.spec.ts' |
+            sed 's|.*|::warning file=&::Aplique no cartera-tst antes do merge: o deploy não mexe no banco.|'
         shell: bash
